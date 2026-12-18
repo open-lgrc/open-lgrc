@@ -7,7 +7,9 @@ evaluation date when a context omits ``as_of_date``.
 
 The tool logic lives in :class:`LgrcTools`, which does not depend on the MCP SDK. The core package
 therefore works without the ``mcp`` extra, and the tools can be called and tested directly.
-:func:`build_server` adapts them to the SDK (``mcp>=2.3,<3``), which is imported only there.
+:func:`build_server` adapts them to the SDK (``mcp>=2.3,<3``), which is imported only there. The
+adapter hands the raw arguments of every call to :meth:`LgrcTools.answer`, so arguments are checked in
+one place, by this module and not by the SDK, and every answer and refusal carries the same envelope.
 """
 
 from __future__ import annotations
@@ -18,11 +20,13 @@ import datetime as dt
 import difflib
 import hashlib
 import json
+import logging
+import math
 import re
 import sys
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Any
 
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
@@ -30,10 +34,12 @@ from jsonschema.exceptions import SchemaError, ValidationError
 
 from . import __version__
 from .compiler import validate_schema
-from .constants import APPETITE_RANK, APPETITES, DOMAINS, SCHEMA_VERSION, Layout
-from .engine import ContextError, Graph, evaluate
-from .io import DuplicateKeyError, load_json, load_yaml
-from .jurisdictions import jurisdiction_matches
+from .constants import APPETITES, COUNTRY_CODE_RE, DOMAINS, SCHEMA_VERSION, Layout
+from .engine import DEFAULT_APPETITE, ContextError, Graph, _review_status, evaluate
+from .io import DuplicateKeyError, load_json, load_yaml_text
+from .jurisdictions import expand_jurisdictions, jurisdiction_matches
+
+logger = logging.getLogger(__name__)
 
 DISCLAIMER = "Informational only, not legal advice. Verify against the cited official texts."
 ABOUT_URI = "lgrc://about"
@@ -45,32 +51,57 @@ TOOL_NAMES = (
     "lgrc_check_conflict",
     "lgrc_list_principles",
 )
+# The arguments of each tool, as (required, optional). The request contract in mcp-query.schema.json
+# and the published input schemas list exactly these; any other argument name is refused.
+TOOL_ARGUMENTS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
+    "lgrc_vocabulary": ((), ()),
+    "lgrc_evaluate_context": (("context",), ("system_id",)),
+    "lgrc_get_principle": (("principle_id",), ()),
+    "lgrc_get_source": (("source_id",), ()),
+    "lgrc_check_conflict": (("principle_ids",), ()),
+    "lgrc_list_principles": ((), ("domain", "jurisdiction")),
+}
+# Arguments that take a JSON object or array, with that JSON type. Some MCP clients send such a value as a
+# string holding its JSON text; that string is decoded and the result says so. No other argument is ever
+# decoded or coerced.
+JSON_CONTAINER_ARGUMENTS: dict[str, tuple[type, str]] = {"context": (dict, "object"), "principle_ids": (list, "array")}
 SCHEMA_NAMES = ("mcp-query.schema.json", "principle.schema.json", "overlay.schema.json")
-# The appetite the engine assumes when a context gives no risk_appetite (see engine.evaluate).
-DEFAULT_RISK_APPETITE = "balanced"
+SCHEMA_ID_PREFIX = "urn:open-lgrc:schema:"
+# Strings an agent may send when it means "no system".
+_NULL_WORDS = frozenset({"null", "none", "nil", "undefined"})
 
 INSTRUCTIONS = (
     "Open LGRC serves a source-grounded knowledge graph of legal, governance, risk and compliance obligations and a "
     "deterministic evaluation engine. Workflow: (1) call lgrc_vocabulary and map the situation to exact trigger, metric, "
     "actor-role and jurisdiction ids; (2) call lgrc_evaluate_context; (3) explain the answer with lgrc_get_principle, "
-    "lgrc_get_source and lgrc_check_conflict, citing the official texts. Do not invent ids or fill gaps with assumptions: "
-    "report undetermined principles and missing data. When escalation_required is true, a qualified person must review the "
-    "matter before anyone acts on it. Quote graph_digest so the answer can be replayed. " + DISCLAIMER
+    "lgrc_get_source and lgrc_check_conflict, citing the official texts. Do not invent ids or fill gaps with assumptions. "
+    "Report what the answer leaves open: when needs_more_information is true, the principles in "
+    "unknown_threshold_principles and unknown_nexus_principles may apply once the missing metric or nexus is given, and "
+    "potential_conflicts would then be active; jurisdiction_notices name codes the graph does not cover, where an empty "
+    "result does not mean there are no obligations. Treat a principle whose principle_review.verified is false as "
+    "unverified, and re-verify the records listed in review_warnings. When escalation_required is true, a qualified "
+    "person must review the matter before anyone acts on it. Quote graph_digest and package_version so the answer can be "
+    "replayed. " + DISCLAIMER
 )
 
 VOCABULARY_DESCRIPTION = (
     "List the exact ids the engine accepts: triggers (with description, synonyms, positive examples and exclusions), "
-    "metrics (with unit), actor roles, jurisdiction blocs and federal prefixes, risk appetites, AI risk tiers, domains, "
-    "the systems of the loaded organization overlay, and the JSON schema of the evaluation context. Call it first and map "
-    "the situation to these ids: unknown ids are rejected, never guessed."
+    "metrics (with unit and minimum), actor roles, jurisdiction codes (the codes this graph covers, the accepted aliases "
+    "such as UK for GB, blocs and federal prefixes), nexus kinds, risk appetites, AI risk tiers, domains, the systems of "
+    "the loaded organization overlay, and the JSON schema of the evaluation context. Call it first and map the situation "
+    "to these ids: unknown ids are refused, never guessed."
 )
 EVALUATE_DESCRIPTION = (
-    "Evaluate a situation against the compiled graph. Returns the matched principles, principles left undetermined by a "
-    "missing metric, conflicts with the resolution path the engine selected, required and waived controls, citations and "
-    "escalation_required. The context must match this tool's input schema and use ids from lgrc_vocabulary; invalid input "
-    "returns an error that lists every problem with suggestions, never a partial answer. Give context.as_of_date for a "
-    "reproducible answer (otherwise the server's current date is used). system_id selects a system of the organization "
-    "overlay loaded at start-up; that system's actor roles, jurisdiction nexus and AI risk tier replace the context's."
+    "Evaluate a situation against the compiled graph. The answer's evaluation is the engine's output: matched principles, "
+    "principles left undetermined by a missing metric or nexus (needs_more_information), conflicts with the resolution "
+    "path the engine selected, potential conflicts, the effective risk appetite per domain, required and waived controls, "
+    "the review status of each principle, jurisdiction notices, review warnings, citations and escalation_required. The "
+    "arguments must match this tool's input schema and the context must use ids from lgrc_vocabulary: invalid input, "
+    "including an unknown argument name, returns an error that lists every problem with suggestions, never a partial "
+    "answer. Give context.as_of_date for a reproducible answer (otherwise the server's current date is used). system_id "
+    "selects a system of the organization overlay loaded at start-up; that system's actor roles, jurisdiction nexus and "
+    "AI risk tier replace the context's. With an overlay, each domain's appetite is the more conservative of the "
+    "context's and the overlay's."
 )
 GET_PRINCIPLE_DESCRIPTION = (
     "Return one principle: the rule (deontic modality, summary, non-negotiables, interpretations by risk appetite), "
@@ -90,16 +121,21 @@ CHECK_CONFLICT_DESCRIPTION = (
     "lgrc_evaluate_context to get the path the engine selects."
 )
 LIST_PRINCIPLES_DESCRIPTION = (
-    "List principles (id, title, domain, jurisdictions, deontic modality, maturity, status), optionally filtered by domain "
-    "and jurisdiction. The jurisdiction filter matches like the engine: DE also lists principles scoped to EU, EEA or "
-    "GLOBAL, and US-CA also lists principles scoped to US."
+    "List principles (id, title, domain, jurisdictions, deontic modality, status, and review status: maturity, review "
+    "method, AI assistance and verified), optionally filtered by domain and jurisdiction. The jurisdiction filter matches "
+    "like the engine: DE also lists principles scoped to EU, EEA or GLOBAL, and US-CA also lists principles scoped to US. "
+    "UK and EL are read as GB and GR, and a code no principle is scoped to is flagged in jurisdiction_notices."
 )
 PATH_SELECTION_NOTE = (
     "This tool does not select a resolution path. Path selection depends on the context: the jurisdictions, the effective "
-    "risk appetite (the most conservative appetite among the domains in tension), the AI risk tier and the active "
-    "triggers. With evaluation_strategy first_match the engine takes the first matching path in ascending priority; with "
-    "all_matching it takes every matching path. Call lgrc_evaluate_context to get the selected path."
+    "risk appetite (per domain, the more conservative of the context's and the overlay's; for a conflict, the most "
+    "conservative among the domains in tension), the AI risk tier and the active triggers. With evaluation_strategy "
+    "first_match the engine takes the first matching path in ascending priority; with all_matching it takes every "
+    "matching path. An active conflict requires escalation when no path matches, when its effective appetite is "
+    "conservative, or when the selected path is conditional_hold_with_escalation. Call lgrc_evaluate_context to get the "
+    "selected path."
 )
+INTERNAL_ERROR_PROBLEM = "The server failed while answering. This is a defect in Open LGRC, not a problem with the request; no answer was produced."
 
 
 class ToolInputError(Exception):
@@ -126,14 +162,16 @@ def _server_today() -> dt.date:
 
 
 def _normalize(value: str) -> str:
-    return re.sub(r"[\s\-]+", "_", value.strip().lower())
+    """Fold case, camelCase, spaces and hyphens: 'systemId', 'System ID' and 'system-id' all give 'system_id'."""
+    snake = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", value.strip())
+    return re.sub(r"[\s\-]+", "_", snake.lower())
 
 
 def suggest(value: str, vocabulary: Iterable[str], aliases: dict[str, list[str]] | None = None, limit: int = 3) -> list[str]:
     """Return up to ``limit`` known ids close to ``value``.
 
-    Matching ignores case, spaces and hyphens first, then falls back to string similarity. An alias
-    (for example a trigger synonym) suggests the ids it stands for, never itself.
+    Matching ignores case, camelCase, spaces and hyphens first, then falls back to string similarity.
+    An alias (for example a trigger synonym) suggests the ids it stands for, never itself.
     """
     ids = sorted(set(vocabulary))
     targets: dict[str, list[str]] = {name: [name] for name in ids}
@@ -164,6 +202,41 @@ def _json_path(root: str, parts: Iterable[Any]) -> str:
     for part in parts:
         path += f"[{part}]" if isinstance(part, int) else f".{part}"
     return path
+
+
+def _json_type(value: Any) -> str:
+    """Name the JSON type of a value for a message: 'null', 'a string', 'an array' and so on."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "a boolean"
+    if isinstance(value, int | float):
+        return "a number"
+    if isinstance(value, str):
+        return "a string"
+    if isinstance(value, list):
+        return "an array"
+    if isinstance(value, dict):
+        return "an object"
+    return type(value).__name__
+
+
+def _is_code_location(path: tuple[Any, ...]) -> bool:
+    """True for the context locations that hold a jurisdiction code (checked by ``LgrcTools._code_problems``)."""
+    if not path:
+        return False
+    if path[0] == "jurisdictions":
+        return len(path) == 2
+    if path[0] == "jurisdiction_nexus":
+        return len(path) == 3
+    return path[0] == "data_flows" and len(path) == 3 and path[2] in ("from", "to")
+
+
+def _parse_date(value: Any) -> dt.date | None:
+    try:
+        return dt.date.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
 
 
 def cited_text(source: dict[str, Any]) -> dict[str, Any]:
@@ -200,6 +273,14 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
+def _decode_json_text(text: str) -> Any:
+    """Decode a string that holds JSON text, refusing duplicate keys; ``None`` when it is not valid JSON."""
+    try:
+        return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
+    except (ValueError, RecursionError):  # JSONDecodeError and DuplicateKeyError are ValueErrors
+        return None
+
+
 def load_compiled_graph(path: Path) -> tuple[dict[str, Any], str]:
     """Read a compiled graph once and return it with the SHA-256 digest of the bytes read.
 
@@ -231,29 +312,40 @@ def load_compiled_graph(path: Path) -> tuple[dict[str, Any], str]:
 def find_schemas_dir(graph_path: Path, explicit: Path | None = None) -> Path:
     """Locate the directory that holds the Open LGRC JSON schemas.
 
-    An explicit directory wins. Otherwise the server looks in the workspace the graph belongs to
-    (``<workspace>/dist/lgrc-graph.json`` gives ``<workspace>/schemas``) and then in the source checkout
-    this module was loaded from. Wheels do not ship the schemas, so a graph kept outside a workspace
-    needs ``--schemas``.
+    An explicit directory wins. Otherwise the server looks in the workspace the graph belongs to, but
+    only when the graph sits in that workspace's ``dist/`` directory (``<workspace>/dist/lgrc-graph.json``
+    gives ``<workspace>/schemas``), and then in the source checkout this module runs from. Wheels do not
+    ship the schemas, so a graph kept outside a workspace needs ``--schemas``.
     """
     if explicit is not None:
         missing = [name for name in SCHEMA_NAMES if not (explicit / name).is_file()]
         if missing:
             raise ServerSetupError(f"the schemas directory {explicit} does not contain {', '.join(missing)}")
         return explicit
-    candidates = list(dict.fromkeys([graph_path.resolve().parent.parent / Layout.SCHEMAS, Path(__file__).resolve().parents[2] / Layout.SCHEMAS]))
+    candidates: list[Path] = []
+    graph_dir = graph_path.resolve().parent
+    if graph_dir.name == Path(Layout.DIST_GRAPH).parent.name:
+        candidates.append(graph_dir.parent / Layout.SCHEMAS)
+    package_dir = Path(__file__).resolve().parent
+    if package_dir.parent.name == "src":  # a source checkout (src layout), not an installed wheel
+        candidates.append(package_dir.parent.parent / Layout.SCHEMAS)
+    candidates = list(dict.fromkeys(candidates))
     for candidate in candidates:
         if all((candidate / name).is_file() for name in SCHEMA_NAMES):
             return candidate
+    looked = ", ".join(str(candidate) for candidate in candidates) or "nowhere: the graph is not in a dist/ directory and this is no checkout"
     raise ServerSetupError(
-        "cannot find the Open LGRC JSON schemas (looked in "
-        + ", ".join(str(candidate) for candidate in candidates)
-        + "); pass --schemas with the schemas/ directory of the Open LGRC release the graph was built from"
+        f"cannot find the Open LGRC JSON schemas (looked in {looked}); pass --schemas with the schemas/ directory of the "
+        "Open LGRC release the graph was built from"
     )
 
 
 def load_schema(path: Path) -> dict[str, Any]:
-    """Load one Open LGRC JSON schema, check that it is valid Draft 2020-12 and of this specification version."""
+    """Load one Open LGRC JSON schema; check that it is valid Draft 2020-12 and the expected schema of this version.
+
+    The ``$id`` must be exactly ``urn:open-lgrc:schema:<name>:<version>``, so a file that merely sits
+    under the expected name cannot replace the published contract.
+    """
     try:
         schema = load_json(path)
         Draft202012Validator.check_schema(schema)
@@ -261,23 +353,27 @@ def load_schema(path: Path) -> dict[str, Any]:
         raise ServerSetupError(f"{path} is not a valid JSON schema: {exc.message}") from exc
     except (OSError, ValueError) as exc:
         raise ServerSetupError(f"cannot load the schema {path}: {exc}") from exc
-    schema_id = schema.get("$id", "") if isinstance(schema, dict) else ""
-    if not str(schema_id).endswith(f":{SCHEMA_VERSION}"):
-        raise ServerSetupError(f"{path} is not an Open LGRC {SCHEMA_VERSION} schema ($id {schema_id!r})")
+    expected = f"{SCHEMA_ID_PREFIX}{path.name.removesuffix('.schema.json')}:{SCHEMA_VERSION}"
+    schema_id = schema.get("$id") if isinstance(schema, dict) else None
+    if schema_id != expected:
+        raise ServerSetupError(f"{path} is not the Open LGRC {SCHEMA_VERSION} schema it should be: its $id is {schema_id!r}, expected {expected!r}")
     return schema
 
 
 def load_overlay(path: Path, overlay_schema: dict[str, Any]) -> tuple[dict[str, Any], str]:
     """Load and validate an organization overlay; return it with the SHA-256 digest of the file.
 
-    The overlay is checked against ``overlay.schema.json`` and must not repeat a ``system_id``. An
-    invalid overlay stops the server instead of being applied in part.
+    The file is read once: the digest describes exactly the bytes that were parsed. The overlay is
+    checked against ``overlay.schema.json`` and must not repeat a ``system_id``. An invalid overlay
+    stops the server instead of being applied in part.
     """
     try:
-        digest = f"sha256:{hashlib.sha256(path.read_bytes()).hexdigest()}"
-        overlay = load_yaml(path)
+        raw = path.read_bytes()
     except OSError as exc:
         raise ServerSetupError(f"cannot read the overlay {path}: {exc.strerror or exc}") from exc
+    digest = f"sha256:{hashlib.sha256(raw).hexdigest()}"
+    try:
+        overlay = load_yaml_text(raw.decode("utf-8"))
     except (ValueError, yaml.YAMLError) as exc:  # DuplicateKeyError and UnicodeDecodeError are ValueErrors
         raise ServerSetupError(f"the overlay {path} is not valid YAML: {exc}") from exc
     errors: list[str] = []
@@ -317,6 +413,7 @@ def load_tools(
         overlay=overlay,
         overlay_digest=overlay_digest,
         today=today or _server_today,
+        schemas_dir=schemas,
     )
 
 
@@ -324,9 +421,9 @@ class LgrcTools:
     """Read-only, deterministic implementations of the Open LGRC MCP tools.
 
     An instance serves one compiled graph and, optionally, one organization overlay. Every tool method
-    returns a JSON-serializable dict that carries ``graph_digest``, ``graph_schema_version`` and the
-    disclaimer, or raises :class:`ToolInputError` listing every problem in the request. Results are
-    deep copies: callers cannot change the loaded graph through them.
+    returns a JSON-serializable dict that carries ``package_version``, ``graph_digest``,
+    ``graph_schema_version`` and the disclaimer, or raises :class:`ToolInputError` listing every problem
+    in the request. Results are deep copies: callers cannot change the loaded graph through them.
     """
 
     def __init__(
@@ -338,48 +435,90 @@ class LgrcTools:
         overlay: dict[str, Any] | None = None,
         overlay_digest: str | None = None,
         today: Callable[[], dt.date] = _server_today,
+        schemas_dir: Path | None = None,
     ) -> None:
         self.compiled = compiled
         self.graph = Graph.from_compiled(compiled, digest=digest)
         self.overlay = overlay
         self.overlay_digest = overlay_digest
+        self.schemas_dir = schemas_dir
         self.schema_version = compiled.get("schema_version", SCHEMA_VERSION)
         self.reference_date = compiled.get("reference_date")
+        self._reference = _parse_date(self.reference_date)
         self._today = today
         try:
             request = mcp_query_schema["properties"]["request"]["properties"]
-            self.context_schema: dict[str, Any] = request["context"]
-            self.system_id_schema: dict[str, Any] = request.get("system_id", {"type": "string"})
+            self.argument_schemas: dict[str, dict[str, Any]] = {
+                name: request[name] for required, optional in TOOL_ARGUMENTS.values() for name in required + optional
+            }
+            self.context_schema: dict[str, Any] = self.argument_schemas["context"]
+            self.system_id_schema: dict[str, Any] = self.argument_schemas["system_id"]
             self.response_schema: dict[str, Any] = mcp_query_schema["properties"]["response"]
-            self.actor_roles: tuple[str, ...] = tuple(principle_schema["$defs"]["actorRole"]["enum"])
+            schema_roles = tuple(principle_schema["$defs"]["actorRole"]["enum"])
         except (KeyError, TypeError) as exc:
             raise ServerSetupError(f"the schemas do not have the expected structure (missing {exc})") from exc
+        taxonomy = compiled.get("taxonomy", {})
+        # The engine refuses actor roles outside the graph's taxonomy; offer and check exactly those.
+        self.actor_roles: tuple[str, ...] = tuple(taxonomy.get("actor_roles") or schema_roles)
         dialect = mcp_query_schema.get("$schema", "https://json-schema.org/draft/2020-12/schema")
         self._context_validator = Draft202012Validator({"$schema": dialect, **self.context_schema}, format_checker=FormatChecker())
         self._system_id_validator = Draft202012Validator({"$schema": dialect, **self.system_id_schema}, format_checker=FormatChecker())
         context_properties = self.context_schema.get("properties", {})
         self.ai_risk_tiers: tuple[str, ...] = tuple(context_properties.get("ai_risk_tier", {}).get("enum", ()))
-        self._jurisdiction_code = re.compile(
-            context_properties.get("jurisdictions", {}).get("items", {}).get("pattern", r"^[A-Z]{2}(-[A-Z0-9]{2,4})?$")
-        )
-        taxonomy = compiled.get("taxonomy", {})
         self._trigger_records: list[dict[str, Any]] = list(taxonomy.get("triggers", []))
         self._metric_records: list[dict[str, Any]] = list(taxonomy.get("metrics", []))
         self._trigger_synonyms: dict[str, list[str]] = {}
         for trigger in self._trigger_records:
             for synonym in trigger.get("synonyms", []):
                 self._trigger_synonyms.setdefault(synonym, []).append(trigger["id"])
-        self._nexus_dependent = sorted(
-            pid
-            for pid, principle in self.graph.principles.items()
-            if principle.get("status", "active") == "active" and "any" not in principle.get("applicability", {}).get("required_nexus", ["any"])
-        )
+        hierarchy = self.graph.hierarchy
+        self._wildcard: str = hierarchy.get("wildcard", "GLOBAL")
+        self._blocs: dict[str, list[str]] = dict(hierarchy.get("blocs", {}))
+        self.jurisdiction_aliases: dict[str, str] = dict(hierarchy.get("aliases") or {})
+        self._scoped = self.graph.scoped_jurisdictions()
+        country_codes = set(self._scoped) | set(hierarchy.get("federal_prefixes", [])) | set(self.jurisdiction_aliases.values())
+        for members in self._blocs.values():
+            country_codes.update(members)
+        country_codes = {code for code in country_codes if COUNTRY_CODE_RE.fullmatch(code) and code not in self._blocs}
+        self.covered_jurisdictions: list[str] = sorted(code for code in country_codes if self.is_covered(code))
+        self.covered_subdivisions_of: list[str] = sorted(prefix for prefix in hierarchy.get("federal_prefixes", []) if self.is_covered(prefix))
+        self._known_codes = sorted(country_codes)
+        self.input_schemas: dict[str, dict[str, Any]] = {tool: self._input_schema(tool) for tool in TOOL_NAMES}
+        self._methods: dict[str, Callable[..., dict[str, Any]]] = {
+            "lgrc_vocabulary": self.vocabulary,
+            "lgrc_evaluate_context": self.evaluate_context,
+            "lgrc_get_principle": self.get_principle,
+            "lgrc_get_source": self.get_source,
+            "lgrc_check_conflict": self.check_conflict,
+            "lgrc_list_principles": self.list_principles,
+        }
 
-    # Shared result helpers -------------------------------------------------------------------------
+    # Shared helpers --------------------------------------------------------------------------------------
+
+    def is_covered(self, code: str) -> bool:
+        """True when some principle or conflict resolution path is scoped to ``code``.
+
+        Directly, through a bloc that contains it, or through its federal prefix; the wildcard does not
+        count. This is the test the engine applies before it reports that no principle is scoped to a code.
+        """
+        return bool((expand_jurisdictions([code], self.graph.hierarchy) - {self._wildcard}) & self._scoped)
+
+    def _input_schema(self, tool: str) -> dict[str, Any]:
+        """The input schema published for ``tool``: its arguments from the request contract, nothing else."""
+        required, optional = TOOL_ARGUMENTS[tool]
+        schema: dict[str, Any] = {
+            "type": "object",
+            "properties": {name: copy.deepcopy(self.argument_schemas[name]) for name in required + optional},
+            "additionalProperties": False,
+        }
+        if required:
+            schema["required"] = list(required)
+        return schema
 
     def _envelope(self, tool: str, payload: dict[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = {
             "tool": tool,
+            "package_version": __version__,
             "graph_digest": self.graph.digest,
             "graph_schema_version": self.schema_version,
             "reference_date": self.reference_date,
@@ -408,14 +547,16 @@ class LgrcTools:
             "systems": [system["system_id"] for system in self.overlay.get("systems", [])],
         }
 
-    def _system(self, system_id: str | None) -> dict[str, Any] | None:
-        if not system_id or self.overlay is None:
+    def _system(self, system_id: Any) -> dict[str, Any] | None:
+        if not isinstance(system_id, str) or self.overlay is None:
             return None
         return next((system for system in self.overlay.get("systems", []) if system["system_id"] == system_id), None)
 
     def _require(self, value: Any, table: dict[str, dict[str, Any]], field: str, kind: str, where: str) -> dict[str, Any]:
+        if value is None:
+            raise ToolInputError("invalid_argument", [f"{field} is required: give a {kind} id (see {where})"])
         if not isinstance(value, str):
-            raise ToolInputError("invalid_argument", [f"{field} must be a string"])
+            raise ToolInputError("invalid_argument", [f"{field} must be a string, not {_json_type(value)}"])
         if value not in table:
             raise ToolInputError("unknown_id", [f"{field}: unknown {kind} id {value!r}{_hint(value, table, where)}"])
         return table[value]
@@ -452,6 +593,64 @@ class LgrcTools:
         )
         return citation
 
+    # Calls from the MCP adapter -----------------------------------------------------------------------------
+
+    def call(self, tool: str, arguments: Any) -> dict[str, Any]:
+        """Run ``tool`` on the raw arguments of an MCP call and return its result.
+
+        Every argument is checked here, not by the SDK: an unknown argument name is refused with a
+        suggestion, and every problem in the call is reported together. Nothing is coerced, except that an
+        object or array argument sent as a string holding its JSON text is decoded, and the result's notes
+        say so. Raises :class:`ToolInputError`.
+        """
+        if not isinstance(tool, str) or tool not in TOOL_ARGUMENTS:
+            raise ToolInputError("unknown_tool", [f"unknown tool {tool!r}{_hint(str(tool), TOOL_NAMES, 'tools/list')}"])
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            raise ToolInputError("invalid_argument", [f"the arguments of {tool} must be a JSON object, not {_json_type(arguments)}"])
+        required, optional = TOOL_ARGUMENTS[tool]
+        accepted = required + optional
+        problems = [
+            f"unexpected argument {name!r}{_hint(str(name), accepted, 'the tool input schema')} ({tool} takes {', '.join(accepted)})"
+            if accepted
+            else f"unexpected argument {name!r} ({tool} takes no arguments)"
+            for name in arguments
+            if name not in accepted
+        ]
+        values: dict[str, Any] = {}
+        notes: list[str] = []
+        for name in accepted:
+            value = arguments.get(name)
+            if name in JSON_CONTAINER_ARGUMENTS and isinstance(value, str):
+                container, json_type = JSON_CONTAINER_ARGUMENTS[name]
+                decoded = _decode_json_text(value)
+                if isinstance(decoded, container):
+                    value = decoded
+                    notes.append(f"{name} was sent as a string holding JSON text; it was decoded and used as the JSON {json_type} it contains.")
+            values[name] = value
+        try:
+            result = self._methods[tool](**values)
+        except ToolInputError as exc:
+            if problems:
+                raise ToolInputError("invalid_argument", problems + exc.problems) from exc
+            raise
+        if problems:
+            raise ToolInputError("invalid_argument", problems)
+        if notes:
+            result["notes"] = notes + list(result.get("notes", []))
+        return result
+
+    def answer(self, tool: str, arguments: Any) -> tuple[dict[str, Any], bool]:
+        """Return ``(payload, is_error)`` for one MCP call. It never raises: a refusal or a defect is enveloped too."""
+        try:
+            return self.call(tool, arguments), False
+        except ToolInputError as exc:
+            return self.error_payload(str(tool), exc), True
+        except Exception:  # a defect, not a bad request: log it for the operator, give the agent no internals
+            logger.exception("Open LGRC tool %r failed unexpectedly", tool)
+            return self.error_payload(str(tool), ToolInputError("internal_error", [INTERNAL_ERROR_PROBLEM])), True
+
     # Tools -------------------------------------------------------------------------------------------
 
     def vocabulary(self) -> dict[str, Any]:
@@ -469,8 +668,9 @@ class LgrcTools:
                 ],
                 "default_risk_appetite": self.overlay.get("default_risk_appetite"),
                 "domain_overrides": self.overlay.get("domain_overrides", {}),
-                "note": "The engine does not apply the overlay's default_risk_appetite or domain_overrides by itself. Pass them in "
-                "context.risk_appetite and context.domain_overrides when they should apply.",
+                "note": "The engine applies this overlay's default_risk_appetite and domain_overrides itself: in each domain it "
+                "uses the more conservative of the overlay's appetite and the context's (see effective_appetites in every "
+                "evaluation). A context can make an answer stricter than the overlay, never looser.",
             }
         return self._envelope(
             "lgrc_vocabulary",
@@ -485,27 +685,43 @@ class LgrcTools:
                 ],
                 "actor_roles": list(self.actor_roles),
                 "jurisdictions": {
-                    "code_format": "ISO 3166-1 alpha-2 country code (DE, IL) or ISO 3166-2 subdivision (US-CA)",
-                    "wildcard": hierarchy.get("wildcard", "GLOBAL"),
-                    "blocs": hierarchy.get("blocs", {}),
-                    "federal_prefixes": hierarchy.get("federal_prefixes", []),
+                    "code_format": "ISO 3166-1 alpha-2 country code (DE, GB, IL) or ISO 3166-2 subdivision (US-CA)",
+                    "aliases": dict(self.jurisdiction_aliases),
+                    "covered": list(self.covered_jurisdictions),
+                    "covered_subdivisions_of": list(self.covered_subdivisions_of),
+                    "wildcard": self._wildcard,
+                    "blocs": copy.deepcopy(self._blocs),
+                    "federal_prefixes": list(hierarchy.get("federal_prefixes", [])),
                     "matching": "A context code matches principles scoped to the code itself, to a bloc that contains it, to its "
-                    "federal prefix (US-CA matches US) and to the wildcard.",
+                    "federal prefix (US-CA matches US) and to the wildcard. Only federal prefixes carry a subdivision up to its "
+                    "country, so give the country code (DE, not DE-BY) elsewhere.",
+                    "coverage": "covered lists every country code that at least one principle or conflict resolution path is "
+                    "scoped to, directly or through a bloc; covered_subdivisions_of lists the federal prefixes whose "
+                    "subdivisions are covered. Principles scoped to the wildcard apply everywhere and are not counted. For any "
+                    "other code an evaluation reports a jurisdiction notice: an empty result there means the library has no "
+                    "record, not that no obligation applies. An alias is read as the ISO code it stands for, with a notice.",
                 },
                 "nexus_kinds": list(context_properties.get("jurisdiction_nexus", {}).get("properties", {})),
                 "risk_appetites": list(APPETITES),
-                "default_risk_appetite": DEFAULT_RISK_APPETITE,
+                "default_risk_appetite": DEFAULT_APPETITE,
                 "domains": list(DOMAINS),
                 "ai_risk_tiers": list(self.ai_risk_tiers),
                 "company_maturity_tiers": list(context_properties.get("company_maturity_tier", {}).get("enum", [])),
                 "overlay": overlay,
                 "context_schema": self.context_schema,
                 "notes": [
-                    "Use trigger ids, not synonyms: a synonym is rejected with the id it stands for.",
-                    "Unknown triggers, metrics and actor roles are rejected with suggestions; they are never ignored.",
-                    "A principle whose threshold metric is missing is reported as undetermined, not as inapplicable.",
-                    f"risk_appetite defaults to {DEFAULT_RISK_APPETITE!r}; domain_overrides set another appetite per domain. For a "
-                    "conflict the engine uses the most conservative appetite among the domains in tension.",
+                    "Use trigger ids, not synonyms: a synonym is refused with the id it stands for.",
+                    "Unknown argument names, triggers, metrics, actor roles, nexus kinds, domains, risk appetites and AI risk "
+                    "tiers are refused with suggestions; nothing is ignored.",
+                    "Metric values must be finite numbers at or above the metric's minimum. Omit a metric you do not know.",
+                    "A principle whose threshold metric or required nexus kind is missing is reported as undetermined "
+                    "(unknown_threshold_principles, unknown_nexus_principles), not as inapplicable, and needs_more_information "
+                    "is then true. A conflict among undetermined principles is listed in potential_conflicts.",
+                    "In each domain the engine uses the most conservative of context.domain_overrides (else "
+                    "context.risk_appetite) and, with an overlay, the overlay's domain_overrides (else default_risk_appetite); "
+                    f"with none of these it uses {DEFAULT_APPETITE!r}. It reports the result in effective_appetites. For a "
+                    "conflict it uses the most conservative appetite among the domains in tension, and an active conflict "
+                    "under a conservative appetite requires escalation.",
                     "With system_id, the overlay system's actor roles, jurisdiction nexus and AI risk tier replace the context's.",
                     "company_maturity_tier is accepted for compatibility with eval contexts; the engine does not use it to decide "
                     "applicability. Tier-specific control guidance is in each control's tiers (lgrc_get_principle).",
@@ -514,12 +730,24 @@ class LgrcTools:
         )
 
     def context_problems(self, context: Any, system_id: Any = None) -> list[str]:
-        """Every problem that stops ``context`` (and ``system_id``) from being evaluated; empty when valid."""
-        if not isinstance(context, dict):
-            return [f"context must be a JSON object, not {type(context).__name__}"]
-        schema_errors = sorted(self._context_validator.iter_errors(context), key=lambda e: (_json_path("context", e.absolute_path), e.message))
-        problems = [self._schema_problem(error) for error in schema_errors]
-        problems.extend(self._vocabulary_problems(context))
+        """Every problem that stops ``context`` (and ``system_id``) from being evaluated; empty when valid.
+
+        The checks cover everything the engine refuses, so an invalid context is reported here, with
+        suggestions, and every problem at once.
+        """
+        problems: list[str] = []
+        if context is None:
+            problems.append("context is required: give the situation to evaluate as a JSON object")
+        elif not isinstance(context, dict):
+            problems.append(f"context must be a JSON object, not {_json_type(context)}")
+        else:
+            schema_errors = sorted(self._context_validator.iter_errors(context), key=lambda e: (_json_path("context", e.absolute_path), e.message))
+            for error in schema_errors:
+                if error.validator == "pattern" and _is_code_location(tuple(error.absolute_path)):
+                    continue  # reported by _code_problems with a suggestion
+                problems.append(self._schema_problem(error))
+            problems.extend(self._code_problems(context))
+            problems.extend(self._vocabulary_problems(context))
         problems.extend(self._system_id_problems(system_id))
         return list(dict.fromkeys(problems))
 
@@ -532,6 +760,31 @@ class LgrcTools:
             hints = [f"{key!r}{_hint(key, allowed, 'the context schema')}" for key in unexpected]
             return f"{where}: unexpected field(s) " + ", ".join(hints) + f" (allowed: {allowed})"
         return f"{where}: {error.message}"
+
+    def _code_problem(self, code: Any, where: str) -> str | None:
+        """A problem when ``code`` is a string but not exactly an ISO 3166 code (the schema checks the type)."""
+        if not isinstance(code, str) or COUNTRY_CODE_RE.fullmatch(code):
+            return None
+        aliases = {alias: [target] for alias, target in self.jurisdiction_aliases.items()}
+        return f"{where}: {code!r} is not an ISO 3166 code such as 'DE', 'GB' or 'US-CA'{_hint(code, self._known_codes, 'lgrc_vocabulary', aliases)}"
+
+    def _code_problems(self, context: dict[str, Any]) -> list[str]:
+        """Check every jurisdiction code exactly; a JSON Schema pattern would let 'DE\\n' through."""
+        located: list[tuple[Any, str]] = []
+        jurisdictions = context.get("jurisdictions")
+        if isinstance(jurisdictions, list):
+            located += [(code, f"context.jurisdictions[{i}]") for i, code in enumerate(jurisdictions)]
+        nexus = context.get("jurisdiction_nexus")
+        if isinstance(nexus, dict):
+            for kind, codes in nexus.items():
+                if isinstance(codes, list):
+                    located += [(code, f"context.jurisdiction_nexus.{kind}[{i}]") for i, code in enumerate(codes)]
+        flows = context.get("data_flows")
+        if isinstance(flows, list):
+            for i, flow in enumerate(flows):
+                if isinstance(flow, dict):
+                    located += [(flow[end], f"context.data_flows[{i}].{end}") for end in ("from", "to") if end in flow]
+        return [problem for code, where in located if (problem := self._code_problem(code, where))]
 
     def _vocabulary_problems(self, context: dict[str, Any]) -> list[str]:
         problems: list[str] = []
@@ -558,17 +811,35 @@ class LgrcTools:
                 if record is None:
                     problems.append(f"context.metrics: unknown metric {metric!r}{_hint(metric, self.graph.metrics, 'lgrc_vocabulary')}")
                     continue
-                minimum = record.get("minimum")
-                if minimum is not None and isinstance(value, int | float) and not isinstance(value, bool) and value < minimum:
-                    problems.append(f"context.metrics.{metric}: {value} is below the minimum {minimum} ({record.get('unit', 'no unit')})")
+                problem = self._metric_value_problem(metric, value, record)
+                if problem:
+                    problems.append(problem)
         return problems
+
+    @staticmethod
+    def _metric_value_problem(metric: str, value: Any, record: dict[str, Any]) -> str | None:
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None  # the schema reports a value that is not a number
+        if isinstance(value, float) and not math.isfinite(value):
+            return (
+                f"context.metrics.{metric}: {value!r} is not a finite number; omit the metric if it is unknown "
+                "(principles that need it are then reported as undetermined)"
+            )
+        if isinstance(value, int) and abs(value) > sys.float_info.max:
+            return f"context.metrics.{metric}: the value ({value.bit_length()} bits) is too large to evaluate; give a finite number"
+        minimum = record.get("minimum")
+        if minimum is not None and value < minimum:
+            return f"context.metrics.{metric}: {value} is below the minimum {minimum} ({record.get('unit', 'no unit')})"
+        return None
 
     def _system_id_problems(self, system_id: Any) -> list[str]:
         if system_id is None:
             return []
+        if not isinstance(system_id, str):
+            return [f"system_id must be a string or null, not {_json_type(system_id)}"]
         problems = [f"system_id: {error.message}" for error in self._system_id_validator.iter_errors(system_id)]
-        if problems or not isinstance(system_id, str):
-            return problems or ["system_id must be a string"]
+        if problems:
+            return problems
         if self.overlay is None:
             return [
                 f"system_id {system_id!r} was given, but the server was started without --overlay, so no system can be resolved; "
@@ -576,19 +847,20 @@ class LgrcTools:
             ]
         known = [system["system_id"] for system in self.overlay.get("systems", [])]
         if system_id not in known:
-            return [
-                f"system_id: unknown system {system_id!r} in overlay {self.overlay.get('org_name')!r}{_hint(system_id, known, 'lgrc_vocabulary')}"
-            ]
+            hint = _hint(system_id, known, "lgrc_vocabulary")
+            if system_id.lower() in _NULL_WORDS:
+                hint += "; to evaluate without a system, omit system_id or send JSON null"
+            return [f"system_id: unknown system {system_id!r} in overlay {self.overlay.get('org_name')!r}{hint}"]
         return []
 
-    def evaluate_context(self, context: Any, system_id: str | None = None) -> dict[str, Any]:
+    def evaluate_context(self, context: Any, system_id: Any = None) -> dict[str, Any]:
         """Tool ``lgrc_evaluate_context``: validate the context, then run the engine on it unchanged."""
         problems = self.context_problems(context, system_id)
         if problems:
             raise ToolInputError("invalid_context", problems)
         try:
             result = evaluate(self.graph, context, overlay=self.overlay, system_id=system_id, default_as_of=self._today())
-        except ContextError as exc:
+        except ContextError as exc:  # a safety net: the checks above cover what the engine refuses
             raise ToolInputError("invalid_context", list(exc.problems)) from exc
         return self._envelope(
             "lgrc_evaluate_context",
@@ -601,7 +873,8 @@ class LgrcTools:
             },
         )
 
-    def _evaluation_notes(self, context: dict[str, Any], system_id: str | None, result: dict[str, Any]) -> list[str]:
+    def _evaluation_notes(self, context: dict[str, Any], system_id: Any, result: dict[str, Any]) -> list[str]:
+        """What shaped the answer and is not in the evaluation itself (the engine reports everything else)."""
         notes: list[str] = []
         if not context.get("as_of_date"):
             notes.append(
@@ -612,59 +885,24 @@ class LgrcTools:
         if system is not None:
             supplied = ["actor_roles"] + [key for key in ("jurisdiction_nexus", "ai_risk_tier") if system.get(key)]
             notes.append(f"Overlay system {system_id!r} supplied {', '.join(supplied)}; the overlay takes precedence over the context for these.")
-        has_nexus = bool(context.get("jurisdiction_nexus")) or bool(system and system.get("jurisdiction_nexus"))
-        if not has_nexus and self._nexus_dependent:
+        as_of = _parse_date(result.get("evaluated_as_of_date"))
+        if self._reference is not None and as_of is not None and as_of > self._reference:
+            days = (as_of - self._reference).days
             notes.append(
-                "context.jurisdiction_nexus was not given, so principles that require a specific nexus (establishment, customer "
-                f"markets or compute regions) could not be matched: {', '.join(self._nexus_dependent)}. Add jurisdiction_nexus "
-                "for a complete answer."
-            )
-        if result.get("unknown_threshold_principles"):
-            notes.append(
-                "Some principles are undetermined because a metric is missing (see unknown_threshold_principles). Treat them as "
-                "possibly applicable, supply the metrics and evaluate again."
-            )
-        posture = self._overlay_posture_note(context)
-        if posture:
-            notes.append(posture)
-        if result.get("escalation_required"):
-            notes.append(
-                "escalation_required is true: a qualified person (for example counsel or the DPO) must review this before anyone acts on it."
+                f"The evaluation date {as_of.isoformat()} is {days} day{'s' if days != 1 else ''} after the graph's reference date "
+                f"{self._reference.isoformat()}. Obligations that arose or changed after {self._reference.isoformat()} may be "
+                "missing from the graph; review_warnings lists the records whose scheduled review fell due before the evaluation date."
             )
         return notes
 
-    def _overlay_posture_note(self, context: dict[str, Any]) -> str | None:
-        """Name the domains where the overlay declares a more conservative appetite than the context uses."""
-        if self.overlay is None:
-            return None
-        overlay_default = self.overlay.get("default_risk_appetite", DEFAULT_RISK_APPETITE)
-        overlay_overrides = self.overlay.get("domain_overrides") or {}
-        context_default = context.get("risk_appetite", DEFAULT_RISK_APPETITE)
-        context_overrides = context.get("domain_overrides") or {}
-        stricter = []
-        for domain in DOMAINS:
-            declared = overlay_overrides.get(domain, overlay_default)
-            used = context_overrides.get(domain, context_default)
-            if declared in APPETITE_RANK and used in APPETITE_RANK and APPETITE_RANK[declared] < APPETITE_RANK[used]:
-                stricter.append(f"{domain} (overlay {declared}, context {used})")
-        if not stricter:
-            return None
-        return (
-            "The overlay declares a more conservative risk appetite than this context for: "
-            + ", ".join(stricter)
-            + ". The engine applies only the context's appetite; pass the overlay's values in context.risk_appetite or "
-            "context.domain_overrides if they should apply."
-        )
-
-    def get_principle(self, principle_id: str) -> dict[str, Any]:
+    def get_principle(self, principle_id: Any) -> dict[str, Any]:
         """Tool ``lgrc_get_principle``: one compiled principle with its citations resolved."""
         principle = self._require(principle_id, self.graph.principles, "principle_id", "principle", "lgrc_list_principles")
-        review = principle.get("review") or {}
-        maturity = principle.get("maturity", "community")
-        verified = maturity == "stable" and review.get("method") == "qualified_review"
+        verification = _review_status(principle)
         compiled_status = principle.get("_compiled", {})
         controls = [
-            {"control_id": item["control_id"], "type": bucket, "waivable": item.get("waivable", True), "control": item.get("control")}
+            # The engine treats a control as waivable only when it says waivable: true.
+            {"control_id": item["control_id"], "type": bucket, "waivable": item.get("waivable") is True, "control": item.get("control")}
             for bucket, items in (principle.get("counsel") or {}).items()
             if isinstance(items, list)
             for item in items
@@ -674,10 +912,10 @@ class LgrcTools:
             "cited_text.status: 'authoritative' is a legally authoritative language version, 'translation' is not legally binding, "
             "'not_declared' means the source lists no language versions.",
         ]
-        if not verified:
+        if not verification["verified"]:
             notes.append(
-                f"Treat this principle as unverified: its maturity is {maturity!r} and its review method is "
-                f"{review.get('method', 'not recorded')!r}. Only a stable record with a qualified review counts as verified."
+                f"Treat this principle as unverified: its maturity is {verification['maturity']!r} and its review method is "
+                f"{verification['review_method'] or 'not recorded'!r}. Only a stable record with a qualified review counts as verified."
             )
         if compiled_status.get("ttl_status") == "overdue":
             notes.append("This principle was overdue for review on the graph's reference date; re-verify it before relying on it.")
@@ -686,12 +924,7 @@ class LgrcTools:
             {
                 "principle": {key: value for key, value in principle.items() if key != "_compiled"},
                 "compiled_status": compiled_status,
-                "verification": {
-                    "maturity": maturity,
-                    "review_method": review.get("method"),
-                    "ai_assisted": (principle.get("provenance") or {}).get("ai_assisted"),
-                    "verified": verified,
-                },
+                "verification": verification,
                 "controls": controls,
                 "citations": [self._citation(entry) for entry in principle.get("grounded_in", [])],
                 "conflicts": sorted(
@@ -701,7 +934,7 @@ class LgrcTools:
             },
         )
 
-    def get_source(self, source_id: str) -> dict[str, Any]:
+    def get_source(self, source_id: Any) -> dict[str, Any]:
         """Tool ``lgrc_get_source``: one source card and the records that cite it."""
         source = self._require(source_id, self.graph.sources, "source_id", "source", "the citations of lgrc_get_principle")
         compiled_status = source.get("_compiled", {})
@@ -732,10 +965,17 @@ class LgrcTools:
             },
         )
 
-    def check_conflict(self, principle_ids: list[str]) -> dict[str, Any]:
+    def check_conflict(self, principle_ids: Any) -> dict[str, Any]:
         """Tool ``lgrc_check_conflict``: recorded conflicts among the given principles, without choosing a path."""
+        if principle_ids is None:
+            raise ToolInputError("invalid_argument", ["principle_ids is required: give a non-empty list of principle ids; see lgrc_list_principles"])
         if not isinstance(principle_ids, list) or not principle_ids or not all(isinstance(pid, str) for pid in principle_ids):
-            raise ToolInputError("invalid_argument", ["principle_ids must be a non-empty list of principle ids; see lgrc_list_principles"])
+            given = _json_type(principle_ids)
+            if isinstance(principle_ids, list):
+                given = "an empty array" if not principle_ids else "an array holding a value that is not a string"
+            raise ToolInputError(
+                "invalid_argument", [f"principle_ids must be a non-empty list of principle ids, not {given}; see lgrc_list_principles"]
+            )
         requested = list(dict.fromkeys(principle_ids))
         unknown = [
             f"principle_ids: unknown principle id {pid!r}{_hint(pid, self.graph.principles, 'lgrc_list_principles')}"
@@ -775,29 +1015,38 @@ class LgrcTools:
         return self._envelope("lgrc_check_conflict", {"principle_ids": requested, "conflicts": conflicts, "notes": notes})
 
     def _jurisdiction_problem(self, code: Any) -> str | None:
-        hierarchy = self.graph.hierarchy
-        wildcard = hierarchy.get("wildcard", "GLOBAL")
-        blocs = sorted(hierarchy.get("blocs", {}))
         if not isinstance(code, str):
-            return "jurisdiction must be a string"
-        if code == wildcard or code in blocs or self._jurisdiction_code.fullmatch(code):
+            return f"jurisdiction must be a string or null, not {_json_type(code)}"
+        if code == self._wildcard or code in self._blocs or COUNTRY_CODE_RE.fullmatch(code):
             return None
-        known = {wildcard, *blocs, *hierarchy.get("federal_prefixes", [])}
-        for principle in self.graph.principles.values():
-            known.update(principle.get("applicability", {}).get("jurisdictions", []))
-        candidates = sorted(known | ({code.upper()} if self._jurisdiction_code.fullmatch(code.upper()) else set()))
-        hint = _hint(code, candidates, "lgrc_vocabulary")
-        return f"jurisdiction: {code!r} is not an ISO 3166 code (DE, US-CA), a bloc ({', '.join(blocs)}) or {wildcard}{hint}"
+        blocs = sorted(self._blocs)
+        candidates = sorted({self._wildcard, *blocs, *self._known_codes})
+        aliases = {alias: [target] for alias, target in self.jurisdiction_aliases.items()}
+        hint = _hint(code, candidates, "lgrc_vocabulary", aliases)
+        return f"jurisdiction: {code!r} is not an ISO 3166 code (DE, US-CA), a bloc ({', '.join(blocs)}) or {self._wildcard}{hint}"
 
-    def list_principles(self, domain: str | None = None, jurisdiction: str | None = None) -> dict[str, Any]:
-        """Tool ``lgrc_list_principles``: principles, optionally filtered by domain and jurisdiction."""
+    def list_principles(self, domain: Any = None, jurisdiction: Any = None) -> dict[str, Any]:
+        """Tool ``lgrc_list_principles``: principles with their review status, optionally filtered by domain and jurisdiction."""
         problems = []
-        if domain is not None and domain not in DOMAINS:
-            problems.append(f"domain: unknown domain {domain!r}{_hint(str(domain), DOMAINS, 'lgrc_vocabulary')}")
+        if domain is not None:
+            if not isinstance(domain, str):
+                problems.append(f"domain must be a string or null, not {_json_type(domain)}")
+            elif domain not in DOMAINS:
+                problems.append(f"domain: unknown domain {domain!r}{_hint(domain, DOMAINS, 'lgrc_vocabulary')}")
+        notices: list[str] = []
+        code = None
         if jurisdiction is not None:
             problem = self._jurisdiction_problem(jurisdiction)
             if problem:
                 problems.append(problem)
+            else:
+                code = self.jurisdiction_aliases.get(jurisdiction, jurisdiction)
+                if code != jurisdiction:
+                    notices.append(f"jurisdiction: {jurisdiction!r} was read as {code!r} (ISO 3166-1)")
+                if code != self._wildcard and not self.is_covered(code):
+                    notices.append(
+                        f"No principle in this graph is scoped to {code}; an empty result for {code} does not mean there are no obligations there"
+                    )
         if problems:
             raise ToolInputError("invalid_argument", problems)
         rows = []
@@ -805,7 +1054,7 @@ class LgrcTools:
             jurisdictions = principle.get("applicability", {}).get("jurisdictions", [])
             if domain is not None and principle.get("domain") != domain:
                 continue
-            if jurisdiction is not None and not jurisdiction_matches(jurisdictions, [jurisdiction], self.graph.hierarchy):
+            if code is not None and not jurisdiction_matches(jurisdictions, [code], self.graph.hierarchy):
                 continue
             rows.append(
                 {
@@ -814,13 +1063,18 @@ class LgrcTools:
                     "domain": principle.get("domain"),
                     "jurisdictions": jurisdictions,
                     "deontic": (principle.get("rule") or {}).get("deontic"),
-                    "maturity": principle.get("maturity", "community"),
                     "status": principle.get("status", "active"),
+                    **_review_status(principle),
                 }
             )
         return self._envelope(
             "lgrc_list_principles",
-            {"filters": {"domain": domain, "jurisdiction": jurisdiction}, "count": len(rows), "principles": rows},
+            {
+                "filters": {"domain": domain, "jurisdiction": jurisdiction},
+                "count": len(rows),
+                "principles": rows,
+                "jurisdiction_notices": notices,
+            },
         )
 
     def about(self) -> dict[str, Any]:
@@ -841,98 +1095,63 @@ class LgrcTools:
             },
             "overlay": self._overlay_identity(),
             "tools": list(TOOL_NAMES),
-            "determinism": "An answer depends only on the graph (graph_digest), the overlay (overlay digest) and the context. With "
-            "context.as_of_date set, the same inputs always give the same answer.",
+            "determinism": "An answer depends only on the graph (graph_digest), the overlay (overlay digest), the package "
+            "version and the context. With context.as_of_date set, the same inputs always give the same answer.",
             "disclaimer": DISCLAIMER,
         }
 
 
-def _nullable(schema: dict[str, Any], description: str) -> dict[str, Any]:
-    return {"anyOf": [schema, {"type": "null"}], "default": None, "description": description}
+def _tool_placeholder(name: str) -> Callable[[], dict[str, Any]]:
+    """A function the SDK can register under ``name``; :func:`build_server` dispatches calls itself."""
+
+    def tool() -> dict[str, Any]:
+        raise RuntimeError(f"{name} is dispatched by the Open LGRC server's call_tool, never by the SDK")
+
+    tool.__name__ = tool.__qualname__ = name
+    return tool
 
 
 def build_server(tools: LgrcTools) -> Any:
     """Wrap ``tools`` in an MCP server (MCP Python SDK 2.x) with six read-only tools and ``lgrc://about``.
 
-    Tool parameters carry documentation-only JSON schemas: the published context schema is shown to
-    the agent, and all validation happens in :class:`LgrcTools` so that every problem is reported
-    together, with suggestions. Raises :class:`ServerSetupError` when the ``mcp`` extra is missing.
+    Each tool publishes the input schema of :attr:`LgrcTools.input_schemas`: its arguments from the
+    request contract and ``additionalProperties: false``. The SDK does not validate or convert the
+    arguments: the server's ``call_tool`` passes them unchanged to :meth:`LgrcTools.answer`, which
+    checks everything and envelopes every answer and refusal. Raises :class:`ServerSetupError` when the
+    ``mcp`` extra is missing.
     """
     try:
+        import anyio.to_thread
         from mcp.server.mcpserver import MCPServer
+        from mcp.server.mcpserver.tools import Tool
         from mcp.types import CallToolResult, TextContent, ToolAnnotations
-        from pydantic import WithJsonSchema
     except ImportError as exc:
         raise ServerSetupError("`lgrc mcp` needs the MCP Python SDK 2.x; install it with: pip install 'open-lgrc[mcp]'") from exc
 
-    server = MCPServer("open-lgrc", title="Open LGRC", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING")
+    class LgrcServer(MCPServer):
+        """An MCPServer whose tool calls bypass the SDK's argument model (it would drop unknown arguments)."""
 
-    def respond(tool: str, method: Callable[..., dict[str, Any]], *args: Any) -> Any:
-        try:
-            return method(*args)
-        except ToolInputError as exc:
-            payload = tools.error_payload(tool, exc)
+        async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+            payload, is_error = await anyio.to_thread.run_sync(tools.answer, name, arguments)
             text = json.dumps(payload, indent=2, ensure_ascii=False)
-            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload, is_error=True)
-
-    def lgrc_vocabulary() -> dict[str, Any]:
-        return respond("lgrc_vocabulary", tools.vocabulary)
-
-    def lgrc_evaluate_context(context: dict[str, Any], system_id: str | None = None) -> dict[str, Any]:
-        return respond("lgrc_evaluate_context", tools.evaluate_context, context, system_id)
-
-    def lgrc_get_principle(principle_id: str) -> dict[str, Any]:
-        return respond("lgrc_get_principle", tools.get_principle, principle_id)
-
-    def lgrc_get_source(source_id: str) -> dict[str, Any]:
-        return respond("lgrc_get_source", tools.get_source, source_id)
-
-    def lgrc_check_conflict(principle_ids: list[str]) -> dict[str, Any]:
-        return respond("lgrc_check_conflict", tools.check_conflict, principle_ids)
-
-    def lgrc_list_principles(domain: str | None = None, jurisdiction: str | None = None) -> dict[str, Any]:
-        return respond("lgrc_list_principles", tools.list_principles, domain, jurisdiction)
-
-    # Documentation-only parameter schemas. The SDK validates only the Python types; LgrcTools validates the rest.
-    context_doc = {**tools.context_schema, "description": "The situation to evaluate. Use ids from lgrc_vocabulary."}
-    lgrc_evaluate_context.__annotations__.update(
-        context=Annotated[dict[str, Any], WithJsonSchema(context_doc)],
-        system_id=Annotated[
-            str | None,
-            WithJsonSchema(_nullable(tools.system_id_schema, "Optional system id from the organization overlay (see lgrc_vocabulary)")),
-        ],
-    )
-    lgrc_get_principle.__annotations__["principle_id"] = Annotated[
-        str, WithJsonSchema({"type": "string", "description": "Principle id, for example priv.data-minimization (see lgrc_list_principles)"})
-    ]
-    lgrc_get_source.__annotations__["source_id"] = Annotated[
-        str, WithJsonSchema({"type": "string", "description": "Source id, for example eu.gdpr.2016 (see citations in other tools)"})
-    ]
-    lgrc_check_conflict.__annotations__["principle_ids"] = Annotated[
-        list[str],
-        WithJsonSchema(
-            {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "Principle ids, for example the matched principles"}
-        ),
-    ]
-    lgrc_list_principles.__annotations__.update(
-        domain=Annotated[str | None, WithJsonSchema(_nullable({"type": "string", "enum": list(DOMAINS)}, "Optional domain filter"))],
-        jurisdiction=Annotated[
-            str | None,
-            WithJsonSchema(_nullable({"type": "string"}, "Optional jurisdiction filter: ISO 3166 code (DE, US-CA), bloc (EU, EEA) or GLOBAL")),
-        ],
-    )
+            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload, is_error=is_error)
 
     read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
     registrations = (
-        (lgrc_vocabulary, "Open LGRC vocabulary", VOCABULARY_DESCRIPTION),
-        (lgrc_evaluate_context, "Evaluate a context", EVALUATE_DESCRIPTION),
-        (lgrc_get_principle, "Get a principle", GET_PRINCIPLE_DESCRIPTION),
-        (lgrc_get_source, "Get a source card", GET_SOURCE_DESCRIPTION),
-        (lgrc_check_conflict, "Check conflicts between principles", CHECK_CONFLICT_DESCRIPTION),
-        (lgrc_list_principles, "List principles", LIST_PRINCIPLES_DESCRIPTION),
+        ("lgrc_vocabulary", "Open LGRC vocabulary", VOCABULARY_DESCRIPTION),
+        ("lgrc_evaluate_context", "Evaluate a context", EVALUATE_DESCRIPTION),
+        ("lgrc_get_principle", "Get a principle", GET_PRINCIPLE_DESCRIPTION),
+        ("lgrc_get_source", "Get a source card", GET_SOURCE_DESCRIPTION),
+        ("lgrc_check_conflict", "Check conflicts between principles", CHECK_CONFLICT_DESCRIPTION),
+        ("lgrc_list_principles", "List principles", LIST_PRINCIPLES_DESCRIPTION),
     )
-    for function, title, description in registrations:
-        server.add_tool(function, name=function.__name__, title=title, description=description, annotations=read_only, structured_output=True)
+    registered = [
+        Tool.from_function(
+            _tool_placeholder(name), name=name, title=title, description=description, annotations=read_only, structured_output=True
+        ).model_copy(update={"parameters": tools.input_schemas[name]})
+        for name, title, description in registrations
+    ]
+    server = LgrcServer("open-lgrc", title="Open LGRC", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING", tools=registered)
 
     def about() -> str:
         return json.dumps(tools.about(), indent=2, ensure_ascii=False)
@@ -941,7 +1160,7 @@ def build_server(tools: LgrcTools) -> Any:
         ABOUT_URI,
         name="about",
         title="About this Open LGRC graph",
-        description="Counts, reference date, graph digest and disclaimer of the graph this server serves.",
+        description="Counts, reference date, graph digest, package version and disclaimer of the graph this server serves.",
         mime_type="application/json",
     )(about)
     return server
@@ -959,7 +1178,7 @@ def register_cli(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--overlay", help="organization overlay YAML; enables system_id and the overlay's approved exceptions")
     p.add_argument(
         "--schemas",
-        help="directory holding the Open LGRC JSON schemas (default: the workspace the graph belongs to, then this package's checkout)",
+        help="directory holding the Open LGRC JSON schemas (default: the workspace whose dist/ holds the graph, then this package's source checkout)",
     )
     p.set_defaults(func=cmd_mcp)
 
@@ -978,7 +1197,11 @@ def cmd_mcp(args: argparse.Namespace) -> int:
         return 2
     overlay = f", overlay {tools.overlay_digest}" if tools.overlay is not None else ""
     # stdout carries the MCP protocol; human-readable status goes to stderr.
-    print(f"open-lgrc MCP server: graph {tools.graph.digest} (reference date {tools.reference_date}){overlay}; serving on stdio", file=sys.stderr)
+    print(
+        f"open-lgrc MCP server {__version__}: graph {tools.graph.digest} (reference date {tools.reference_date}), "
+        f"schemas {tools.schemas_dir}{overlay}; serving on stdio",
+        file=sys.stderr,
+    )
     try:
         server.run("stdio")
     except KeyboardInterrupt:
