@@ -487,6 +487,7 @@ class _CatalogBuilder:
             ("maturity", principle.get("maturity", "community")),
             ("consensus", principle["consensus"]),
             ("deontic", rule["deontic"]),
+            ("escalate-when-applicable", _flag(rule.get("escalate_when_applicable"))),
             ("severity", risk["severity"]),
             ("enforcement-priority", risk["enforcement_priority"]),
             ("statutory-penalty-ceiling", risk.get("statutory_penalty_ceiling")),
@@ -1326,6 +1327,7 @@ _PRINCIPLE = _record(
         non_negotiables=_list(_TEXT, 1),
         interpretations=_record(**{appetite: _TEXT for appetite in APPETITES}),
         interpretations_grounding=_record(**{appetite: _list(_TEXT, 1) for appetite in APPETITES}),
+        escalate_when_applicable={"type": "boolean"},
     ),
     grounded_in=_list(
         _record(

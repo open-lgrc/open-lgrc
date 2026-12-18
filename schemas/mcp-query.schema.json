@@ -815,6 +815,14 @@
             "type": "string"
           },
           "description": "Records whose scheduled review falls before the evaluation date."
+        },
+        "escalation_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Why escalation_required is true: one line per conflict or principle that requires a person. Empty when no escalation is required."
         }
       }
     }

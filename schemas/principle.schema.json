@@ -392,6 +392,10 @@
               "$ref": "#/$defs/anchorCitationList"
             }
           }
+        },
+        "escalate_when_applicable": {
+          "type": "boolean",
+          "description": "When true, a person must decide whenever this principle applies (for example a confirmed sanctions match). The engine then sets escalation_required and says why in escalation_reasons."
         }
       }
     },

@@ -76,6 +76,8 @@ A principle states one obligation, prohibition, permission or right (`rule.deont
 
 **Counsel** lists controls in three layers: technological, organizational and legal/contractual. Each control has an id, an owner role, effort, maturity-tiered guidance (startup, growth, enterprise) and the evidence an auditor would inspect. `waivable: false` marks statutory floors that no organization can except.
 
+**Escalation.** `rule.escalate_when_applicable: true` marks a principle that needs a person to decide whenever it applies, for example a confirmed sanctions match.
+
 **Interpretations.** Where the law is unsettled (`consensus: evolving` or `contested`), a principle gives conservative and balanced readings, and optionally a pragmatic one. Settled rules need none: the compiler copies the summary to every appetite. If an unsettled rule gives no pragmatic reading, the compiler marks it `pragmatic_capped_at_balanced`, and consumers must use the balanced reading for a pragmatic appetite.
 
 ## Conflicts (`_conflicts`)
@@ -124,6 +126,8 @@ Then, for each conflict whose trigger guard holds:
 - resolution paths are tried in priority order; with `first_match`, the first matching path wins;
 - the selected paths' safeguards become required controls;
 - **escalation is required** when no path matches, when a `conditional_hold_with_escalation` path is selected, or when the effective appetite is conservative. An unresolved conflict always goes to a person.
+
+Escalation is also required whenever a matched principle sets `escalate_when_applicable`. `escalation_reasons` lists one line for each cause, and `escalation_required` is true exactly when that list is not empty.
 
 The result lists matched principles with their UUIDs and review status, undetermined principles with what is missing, upcoming principles and conflicts with the date they apply from, matched and potential conflicts with the selected paths, the effective appetites, required and waived controls, exceptions that were not applied and why, citations with URLs, and whether escalation is required. `citations` lists, for each matched principle, its grounding entries that are relevant to its matched codes (all of its entries, with a notice, when none is relevant). `sources_used` lists the sources of those citations and the sources the matched conflicts cite. The result carries the digest of the graph it came from and these notices:
 

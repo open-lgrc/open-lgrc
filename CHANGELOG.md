@@ -14,6 +14,12 @@ All notable changes to the specification, the library and the reference implemen
 - The jurisdiction taxonomy gains `aliases` (`UK` → `GB`, `EL` → `GR`). Library records must use the ISO 3166 code; contexts may use an alias and get a notice.
 - Every control must state `waivable`; there is no default.
 - Golden evals can assert `expected_unknown_nexus_principles`.
+- Upcoming obligations: evaluation results add `upcoming_principles` (with `applies_from` and `needs_more_information`) and `upcoming_conflicts` for rules that apply only after the evaluation date. Golden evals can assert them.
+- Only grounding relevant to the jurisdictions that matched decides whether a principle is in force, and only it is cited. Voluntary frameworks are always relevant. Without a relevant entry, all entries are used and `jurisdiction_notices` says so.
+- `applicability.any_of_groups` must hold in addition to `conditions` (it used to replace them), and each group can carry its own `thresholds`. Applicability uses three-valued logic, and `missing_metrics` lists exactly the metrics that left a principle undetermined.
+- New source status `current` for the current version of guidance or a standard. Every ISO 3166-2 subdivision rolls up to its country and that country's blocs.
+- `rule.escalate_when_applicable` marks a principle that needs a person whenever it applies. Results add `escalation_reasons`, one line per cause.
+- Threshold values must be finite, and source URLs may use only RFC 3986 characters.
 - `mcp-query.schema.json`: `request` lists each tool's own arguments, and other keys are rejected. `request.context` accepts `data_flows`, `domain_overrides`, `company_maturity_tier` and `risk_appetite`, as eval contexts do.
 
 ### Library
@@ -33,7 +39,8 @@ All notable changes to the specification, the library and the reference implemen
 - The compiler rejects jurisdiction aliases and unknown blocs in library records, safeguards defined differently in two resolution paths, and control or safeguard ids that reuse a principle or conflict id.
 - `lgrc mcp`: a stdio MCP server with six read-only tools and an `lgrc://about` resource. It checks every argument itself, so an unknown or misspelled argument is refused with a suggestion instead of being dropped. Every answer and refusal carries the package version, the graph digest and the disclaimer.
 - `lgrc watch`: checks each source's watch feed for changes in the official text, using the `lgrc-canon-v1` canonical form. It refuses non-HTTPS and internal hosts, bounds every fetch by size and time, prints the length and an excerpt of the canonical text it hashed, and records `drift` or `watch_error` without moving the recorded hash; only `--accept` does that.
-- `lgrc export oscal-catalog`: writes the library as an OSCAL 1.2.3 catalog that validates against the official schema, with escalation rules stated as the engine applies them.
+- `lgrc export oscal-catalog`: writes the library as an OSCAL 1.2.3 catalog that validates against the official schema, with applicability and escalation rules stated as the engine applies them and the CC BY 4.0 license in its metadata.
+- `evaluate()` raises only `ContextError` for malformed input, and `lgrc evaluate` never prints a traceback. `lgrc mcp` refuses JSON-RPC messages and JSON-text arguments that repeat a key, and every answer states the content license and attribution. `lgrc watch` output cannot fail on the console encoding, and `--timeout` bounds every read.
 - CI on Python 3.10 to 3.13, a REUSE license check, a pull-request job listing affected jurisdictions, and a weekly review-freshness job.
 
 ### Project

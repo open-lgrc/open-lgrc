@@ -855,7 +855,10 @@ def evaluate(
     potential_conflicts: list[str] = []
     upcoming_conflicts: list[dict[str, str]] = []
     modes: list[str] = []
-    escalation = False
+    escalation_reasons: list[str] = []
+    for pid in matched:
+        if graph.principles[pid]["rule"].get("escalate_when_applicable") is True:
+            escalation_reasons.append(f"principle {pid}: a person must decide whenever it applies")
 
     for cid, conflict in sorted(graph.conflicts.items()):
         tension = set(conflict["principles_in_tension"])
@@ -891,7 +894,7 @@ def evaluate(
             for safeguard in path["required_safeguards"]:
                 required.add(safeguard["safeguard_id"])
             if path["resolution_mode"] == "conditional_hold_with_escalation":
-                escalation = True
+                escalation_reasons.append(f"conflict {cid}: path {path['path_id']} holds the activity until a person decides")
             if strategy == "first_match":
                 break
 
@@ -900,8 +903,10 @@ def evaluate(
 
         # Fail closed: an active conflict that no resolution path handles always goes to a person,
         # and so does every active conflict under a conservative effective appetite.
-        if not selected or effective == "conservative":
-            escalation = True
+        if not selected:
+            escalation_reasons.append(f"conflict {cid}: no resolution path matches this context")
+        elif effective == "conservative":
+            escalation_reasons.append(f"conflict {cid}: the effective risk appetite is conservative")
 
         conflicts_out.append({"conflict_id": cid, "effective_appetite": effective, "selected_paths": selected})
 
@@ -963,5 +968,6 @@ def evaluate(
         "review_warnings": _review_warnings(graph, reviewed_ids, [c["conflict_id"] for c in conflicts_out], sorted(sources_used), as_of),
         "sources_used": sorted(sources_used),
         "citations": citations,
-        "escalation_required": escalation,
+        "escalation_required": bool(escalation_reasons),
+        "escalation_reasons": escalation_reasons,
     }
