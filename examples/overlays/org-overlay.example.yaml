@@ -10,12 +10,15 @@ jurisdiction_nexus:
   compute_regions: ["DE"]
 
 data_flows:
+  # Israel's outbound transfer rules govern this flow. For data that originated in the EEA, the 2023
+  # EEA-data Regulations also apply. Decision 2011/61/EU covers transfers from the EU to Israel, not this one.
   - from: "IL"
     to: "DE"
-    mechanism: "EU-Israel Adequacy Decision (2011/61/EU, reaffirmed 2024)"
+    mechanism: "Israel's Transfer of Data to Databases Abroad Regulations 5761-2001, reg. 2(8), with a reg. 3 written undertaking"
+  # One transfer tool per importer. Module 3 of the SCCs is processor-to-processor only.
   - from: "DE"
     to: "US-CA"
-    mechanism: "EU-U.S. Data Privacy Framework + 2021 EU SCCs Module 3"
+    mechanism: "EU-U.S. Data Privacy Framework (Decision (EU) 2023/1795) if the importer is DPF-listed; else 2021 SCCs, role-matched"
 
 actor_roles: ["controller", "processor", "ai_provider", "exporter"]
 
@@ -51,12 +54,12 @@ control_mappings:
     internal_implementation: "Pydantic v2 strict ingress DTOs + Datadog PII scrubber on eu-central-1 gateway."
     owner: "platform-security@acme.example"
     evidence_location: "repo://acme-internal/gateway/schemas/ingress.py"
-  - principle_or_conflict_id: "priv.il-sensitive-minimization"
+  - principle_or_conflict_id: "priv.il-dpo-appointment"
     control_id: "priv.il.dpo-appointment"
     internal_implementation: "Appointed Israel-qualified external DPO with 24h incident escalation SLA."
     owner: "legal-privacy@acme.example"
     evidence_location: "Internal Legal Vault / DPO-Charter-2026.pdf"
-  - principle_or_conflict_id: "ai.bias-monitoring"
+  - principle_or_conflict_id: "ai.special-category-bias-detection"
     control_id: "ai.bias.ephemeral-enclave"
     internal_implementation: "AWS Nitro Enclave bias-eval pipeline in eu-central-1 with automated post-job KMS key destruction."
     owner: "ml-platform@acme.example"
@@ -81,7 +84,7 @@ escalation_contacts:
 approved_exceptions:
   - principle_id: "priv.data-minimization"
     control_id: "priv.min.retention-ttl"
-    approved_for_uuid: "959df310-fe30-5278-88c7-233d33eb00de"
+    approved_for_uuid: "11843559-3d60-5d88-8215-0b01488dae91"
     rationale: "Legacy audit-log archive requires 180-day migration window before automated 90-day TTL cutover."
     compensating_controls:
       - "Encrypted at rest with restricted IAM break-glass access and weekly access review."

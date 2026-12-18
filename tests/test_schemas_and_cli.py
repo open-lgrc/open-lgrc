@@ -126,7 +126,7 @@ def _source_urls(doc: dict):
     "url",
     [
         "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng",
-        "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046",
+        "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000234",
         "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679#d1e1489-1-1",
         "https://example.org:8443/a%20b/c~d_e.f?x=[1]&y=(2)*3+4,5;6=7!@'$",
         "https://example.org",

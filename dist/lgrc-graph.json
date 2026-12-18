@@ -1,10 +1,10 @@
 {
   "schema_version": "0.1",
-  "reference_date": "2026-12-15",
-  "compiled_at": "2026-12-15T00:00:00+00:00",
+  "reference_date": "2026-12-18",
+  "compiled_at": "2026-12-18T00:00:00+00:00",
   "counts": {
-    "sources": 6,
-    "principles": 4,
+    "sources": 10,
+    "principles": 7,
     "conflicts": 1,
     "overlays": 1,
     "evals": 3
@@ -177,6 +177,79 @@
         "positive_examples": [
           "Activating an enterprise SaaS tenant for a foreign corporate group"
         ]
+      },
+      {
+        "id": "data_brokerage",
+        "domain": "privacy",
+        "description": "Holding a database whose main purpose is collecting personal data to transfer it to third parties as a regular business activity, including direct mailing services (a data broker; Israel's Data Security Regulations, First Schedule item 1(1)).",
+        "synonyms": [
+          "data_broker",
+          "list_brokerage",
+          "direct_mailing_service"
+        ],
+        "positive_examples": [
+          "Compiling consumer contact lists to sell to marketers"
+        ]
+      },
+      {
+        "id": "il_sensitive_data_types",
+        "domain": "privacy",
+        "description": "The database holds a data type listed in Israel's Data Security Regulations, First Schedule item 1(3): intimate life, medical or mental condition, genetic, political or religious views, criminal records, telecommunication data, biometric, financial situation, or revealing consumption habits.",
+        "synonyms": [
+          "il_item_1_3_data",
+          "israeli_sensitive_database"
+        ],
+        "positive_examples": [
+          "An Israeli clinic's patient records"
+        ]
+      },
+      {
+        "id": "il_staff_data_business_use_only",
+        "domain": "privacy",
+        "description": "The item 1(3) data concern only the controller's own employees or suppliers, are used solely for business management, and are limited to medical, criminal-record, telecommunication, facial-photo and financial data (Israel's Data Security Regulations, First Schedule item 2(1)).",
+        "positive_examples": [
+          "Employees' sick-leave certificates kept only for payroll"
+        ],
+        "excludes": [
+          "Customer, patient or job-candidate data"
+        ]
+      },
+      {
+        "id": "public_body",
+        "domain": "privacy",
+        "description": "The organization is a public body or processes personal data for one. Israel's Protection of Privacy Law, s.17B1(a)(1), covers public bodies other than security bodies, and their processors.",
+        "synonyms": [
+          "public_authority",
+          "government_body"
+        ]
+      },
+      {
+        "id": "large_scale_systematic_monitoring",
+        "domain": "privacy",
+        "description": "The organization's main activities involve regular and systematic monitoring of people on a significant scale (Israel's Protection of Privacy Law, s.17B1(a)(3)).",
+        "synonyms": [
+          "systematic_monitoring_at_scale"
+        ]
+      },
+      {
+        "id": "large_scale_sensitive_data_processing",
+        "domain": "privacy",
+        "description": "The organization's main activity includes processing data of special sensitivity on a significant scale (Israel's Protection of Privacy Law, s.17B1(a)(4)).",
+        "synonyms": [
+          "sensitive_data_core_activity"
+        ]
+      },
+      {
+        "id": "copyleft_distribution",
+        "domain": "ip",
+        "description": "Conveying a GPL-family program to others, or offering a modified AGPLv3 program to users who interact with it remotely over a network (AGPLv3 section 13). No user count applies.",
+        "synonyms": [
+          "agpl_network_use",
+          "gpl_conveying"
+        ],
+        "positive_examples": [
+          "Running a modified AGPLv3 service that customers use over the internet"
+        ]
       }
     ],
     "jurisdictions": {
@@ -260,21 +333,21 @@
         "domain": "privacy",
         "unit": "eur",
         "minimum": 0,
-        "description": "Global annual group turnover in EUR (e.g., GDPR, NIS2, CSRD, DSA/DMA revenue thresholds)."
+        "description": "The undertaking's total worldwide annual turnover for the preceding financial year, in EUR, as GDPR fine caps use it. Other regimes count differently: the DMA uses Union turnover, and DSA designation counts users, not revenue."
       },
       {
         "id": "employee_count",
         "domain": "corporate",
         "unit": "count",
         "minimum": 0,
-        "description": "Full-time equivalent headcount (e.g., GDPR Art. 30(5) 250-employee RoPA threshold, CSRD, EU SME carveouts)."
+        "description": "Persons employed, not full-time equivalents. GDPR Art. 30(5) exempts employers of fewer than 250 unless processing is likely to result in a risk, is not occasional or includes Art. 9 or 10 data; a pending amendment raises this to 1,000."
       },
       {
         "id": "eu_mau",
-        "domain": "ai-governance",
+        "domain": "commercial",
         "unit": "count",
         "minimum": 0,
-        "description": "Average monthly active recipients/users in the European Union (e.g., DSA 45M VLOP threshold)."
+        "description": "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 business users."
       },
       {
         "id": "training_flops",
@@ -288,21 +361,21 @@
         "domain": "privacy",
         "unit": "count",
         "minimum": 0,
-        "description": "Number of distinct data-subject or consumer records processed (e.g., CCPA/CPRA 100k consumer threshold, Israel PPL database scale)."
+        "description": "Distinct people whose personal data a database or activity holds. Israel: high security level at 100,000 or more, data brokers above 10,000. The CCPA instead counts consumers or households whose data is bought, sold or shared."
       },
       {
         "id": "authorized_users_count",
         "domain": "privacy",
         "unit": "count",
         "minimum": 0,
-        "description": "Number of authorized database users with access permissions (e.g., Israel Privacy Protection Data Security Regulations High-Security tier >= 100 users)."
+        "description": "Authorized users of a database, including IT and system staff with access (Israel's Data Security Regulations, reg. 1). The high security level applies above 100 (gt 100) for First Schedule item 1(1) or 1(3) databases."
       },
       {
         "id": "sanctioned_ownership_pct",
         "domain": "ethics-trade-sanctions",
         "unit": "percent",
         "minimum": 0,
-        "description": "Aggregate direct or indirect equity/ownership percentage held by blocked/SDN persons (e.g., OFAC/EU 50% Rule)."
+        "description": "Share of an entity owned directly or indirectly by blocked persons, aggregated (OFAC: 50% or more). The EU test is 50% or more with aggregation, but some sectoral rules say more than 50%; UK OFSI uses more than 50%."
       },
       {
         "id": "us_controlled_content_pct",
@@ -324,25 +397,77 @@
         "unit": "usd",
         "minimum": 0,
         "description": "Public float or enterprise market capitalization in USD for public-company disclosure and governance triggers."
-      },
-      {
-        "id": "copyleft_distribution_users",
-        "domain": "ip",
-        "unit": "count",
-        "minimum": 0,
-        "description": "External network or binary recipients triggering copyleft/AGPLv3 source-disclosure obligations."
       }
     ]
   },
   "sources": {
+    "eu.ai-act-amendment.2026": {
+      "id": "eu.ai-act-amendment.2026",
+      "schema_version": "0.1",
+      "type": "legislation",
+      "authority_level": "binding",
+      "issuer": "European Parliament and Council of the European Union",
+      "jurisdiction": "EU",
+      "title": "Regulation (EU) 2026/1744 of 8 July 2026 amending Regulation (EU) 2024/1689 (Digital Omnibus on AI)",
+      "canonical_url": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng",
+      "canonical_uri_scheme": "ELI",
+      "languages": [
+        {
+          "code": "en",
+          "is_authoritative": true,
+          "url": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng",
+          "note": "All 24 EU official languages published in the Official Journal are equally authentic."
+        }
+      ],
+      "effective_from": "2026-07-27",
+      "phased_dates": [
+        {
+          "date": "2026-07-08",
+          "milestone": "Date of the Regulation of the European Parliament and of the Council"
+        },
+        {
+          "date": "2026-07-24",
+          "milestone": "Published in the Official Journal, OJ L 2026/1744"
+        },
+        {
+          "date": "2026-07-27",
+          "milestone": "Enters into force. It amends the AI Act: it inserts Art. 4a, deletes Art. 10(5) and sets new application dates in Arts 111 and 113"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "recitals-art-4a",
+          "ref": "Recitals on Article 4a",
+          "summary": "The recitals present Article 4a of the AI Act as the Union-law basis relevant to GDPR Art. 9(2)(g) (substantial public interest) for processing special categories of personal data to detect and correct bias, and point to 2026-08-02 as the date from which it applies."
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng",
+        "check_cadence_days": 90,
+        "last_checked": "2026-12-18",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-18",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
     "eu.ai-act.2024": {
       "id": "eu.ai-act.2024",
       "schema_version": "0.1",
       "type": "legislation",
       "authority_level": "binding",
-      "issuer": "European Union",
-      "jurisdiction": "EEA",
-      "title": "Regulation (EU) 2024/1689 (Artificial Intelligence Act)",
+      "issuer": "European Parliament and Council of the European Union",
+      "jurisdiction": "EU",
+      "title": "Regulation (EU) 2024/1689 (Artificial Intelligence Act), as amended by Regulation (EU) 2026/1744",
       "canonical_url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng",
       "canonical_uri_scheme": "ELI",
       "languages": [
@@ -350,53 +475,111 @@
           "code": "en",
           "is_authoritative": true,
           "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng",
-          "note": "All 24 EU official languages published in the Official Journal are equally authentic."
+          "note": "All 24 EU official languages published in the Official Journal are equally authentic. Consolidated versions, such as that of 2026-07-27, are documentation only."
         }
       ],
       "effective_from": "2024-08-01",
       "phased_dates": [
         {
           "date": "2025-02-02",
-          "milestone": "Prohibited AI practices & AI literacy"
+          "milestone": "Chapters I and II apply: general provisions, AI literacy and prohibited AI practices"
         },
         {
           "date": "2025-08-02",
-          "milestone": "GPAI model obligations & governance"
+          "milestone": "General-purpose AI model obligations and governance apply: Chapter III Section 4, Chapters V, VII and XII and Art. 78, except Art. 101"
+        },
+        {
+          "date": "2026-07-27",
+          "milestone": "Regulation (EU) 2026/1744 enters into force; Arts 102 to 110 apply. Art. 4a applies from this date on the operative reading; the recitals point to 2026-08-02"
         },
         {
           "date": "2026-08-02",
-          "milestone": "High-risk AI system obligations (Annex III)"
+          "milestone": "General date of application, including the Art. 50 transparency obligations"
+        },
+        {
+          "date": "2026-12-02",
+          "milestone": "New prohibitions in Art. 5(1)(ba) and (bb) and Art. 5(1a) and (1b) apply; Art. 111(4) deadline for Art. 50(2) marking by generative systems placed on the market before 2 August 2026"
         },
         {
           "date": "2027-08-02",
-          "milestone": "High-risk AI embedded in regulated products (Annex I)"
+          "milestone": "Art. 111(3) deadline for general-purpose AI models placed on the market before 2 August 2025; national AI regulatory sandboxes"
+        },
+        {
+          "date": "2027-12-02",
+          "milestone": "High-risk obligations apply to Annex III systems: Chapter III Sections 1 to 3, except Art. 6(5) (Art. 113, third paragraph, point (c)(i))"
+        },
+        {
+          "date": "2028-08-02",
+          "milestone": "High-risk obligations apply to Annex I systems under Art. 6(1) (Art. 113, third paragraph, point (c)(ii))"
+        },
+        {
+          "date": "2030-08-02",
+          "milestone": "Art. 111(2) deadline for legacy high-risk AI systems intended for use by public authorities"
+        },
+        {
+          "date": "2030-12-31",
+          "milestone": "Art. 111(1) deadline for AI systems that are components of the large-scale IT systems listed in Annex X"
         }
       ],
       "anchors": [
         {
-          "anchor_id": "art-10-5",
-          "ref": "Art. 10(5)",
-          "summary": "Strict-necessity exception allowing processing of special-category personal data for high-risk AI bias detection and correction under strict safeguards.",
+          "anchor_id": "art-4a-1",
+          "ref": "Art. 4a(1)",
+          "summary": "Providers of high-risk AI systems may exceptionally process special categories of personal data to the extent strictly necessary for bias detection and correction under Art. 10(2)(f)-(g), only if all conditions (a) to (f) are met. Inserted by Regulation (EU) 2026/1744; applies from 2026-07-27 on the operative reading, while the recitals point to 2026-08-02.",
+          "effective_date": "2026-07-27",
+          "last_amended_date": "2026-07-27",
+          "amended_by": "Regulation (EU) 2026/1744, which inserted Article 4a"
+        },
+        {
+          "anchor_id": "art-4a-2",
+          "ref": "Art. 4a(2)",
+          "summary": "Providers and deployers of other AI systems and models, and deployers of high-risk systems, may exceptionally process special categories of personal data where strictly necessary to detect and correct biases likely to harm health, safety or fundamental rights or cause prohibited discrimination, under all paragraph 1 conditions. It creates no duty. Applies from 2026-07-27 (recitals: 2026-08-02).",
+          "effective_date": "2026-07-27",
+          "last_amended_date": "2026-07-27",
+          "amended_by": "Regulation (EU) 2026/1744, which inserted Article 4a"
+        },
+        {
+          "anchor_id": "art-10-2-f-g",
+          "ref": "Art. 10(2)(f)-(g)",
+          "summary": "The data governance practices for the training, validation and testing data sets of a high-risk AI system must include examining possible biases (f) and appropriate measures to detect, prevent and mitigate them (g). The provider is responsible. Applies from 2027-12-02 to Annex III systems and from 2028-08-02 to Annex I systems.",
+          "effective_date": "2027-12-02"
+        },
+        {
+          "anchor_id": "art-50-1",
+          "ref": "Art. 50(1)",
+          "summary": "Providers must design AI systems intended to interact directly with natural persons so that those persons are informed that they are interacting with an AI system, unless this is obvious, with an exception for systems authorised by law to detect, prevent, investigate or prosecute criminal offences.",
           "effective_date": "2026-08-02"
         },
         {
-          "anchor_id": "art-50",
-          "ref": "Art. 50",
-          "summary": "Transparency obligations for providers and deployers of certain AI systems and synthetic content.",
+          "anchor_id": "art-50-2",
+          "ref": "Art. 50(2)",
+          "summary": "Providers of AI systems, including general-purpose AI systems, that generate synthetic audio, image, video or text must mark the outputs in a machine-readable format so that they are detectable as artificially generated or manipulated. Systems placed on the market before 2 August 2026 must comply by 2 December 2026 (Art. 111(4)).",
+          "effective_date": "2026-08-02"
+        },
+        {
+          "anchor_id": "art-50-3",
+          "ref": "Art. 50(3)",
+          "summary": "Deployers of an emotion recognition or biometric categorisation system must inform the natural persons exposed to it of its operation and process the personal data under the applicable Union data protection law.",
+          "effective_date": "2026-08-02"
+        },
+        {
+          "anchor_id": "art-50-4",
+          "ref": "Art. 50(4)",
+          "summary": "Deployers must disclose that deep-fake image, audio or video content, and text published to inform the public on matters of public interest, was artificially generated or manipulated, with exceptions for law enforcement, evidently artistic or similar works, and text under human editorial responsibility.",
           "effective_date": "2026-08-02"
         }
       ],
-      "status": "in_force",
+      "status": "amended",
       "watch_feed": {
         "feed_type": "manual",
-        "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj/eng",
+        "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng",
         "check_cadence_days": 30,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -410,7 +593,7 @@
       "schema_version": "0.1",
       "type": "legislation",
       "authority_level": "binding",
-      "issuer": "European Union",
+      "issuer": "European Parliament and Council of the European Union",
       "jurisdiction": "EEA",
       "title": "Regulation (EU) 2016/679 (General Data Protection Regulation, EEA-incorporated)",
       "canonical_url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng",
@@ -424,23 +607,53 @@
         }
       ],
       "effective_from": "2018-05-25",
+      "phased_dates": [
+        {
+          "date": "2016-05-24",
+          "milestone": "Entry into force, on the twentieth day after publication in OJ L 119 of 4.5.2016 (Art. 99(1))"
+        },
+        {
+          "date": "2018-05-25",
+          "milestone": "Applies in the EU Member States (Art. 99(2))"
+        },
+        {
+          "date": "2018-07-20",
+          "milestone": "Applies in Iceland, Liechtenstein and Norway (EEA Joint Committee Decision 154/2018)"
+        },
+        {
+          "date": "2026-12-16",
+          "milestone": "Omnibus IV regulation of this date (procedure 2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1) and 42(1) once in force, 20 days after OJ publication, still unconfirmed on 2026-12-18"
+        }
+      ],
       "anchors": [
         {
           "anchor_id": "art-5-1-b",
           "ref": "Art. 5(1)(b)",
-          "summary": "Purpose limitation: personal data must be collected for specified, explicit, and legitimate purposes.",
+          "summary": "Purpose limitation: personal data must be collected for specified, explicit and legitimate purposes and not further processed in a manner incompatible with those purposes.",
           "effective_date": "2018-05-25"
         },
         {
           "anchor_id": "art-5-1-c",
           "ref": "Art. 5(1)(c)",
-          "summary": "Data minimization: personal data must be adequate, relevant, and limited to what is necessary.",
+          "summary": "Data minimisation: personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed.",
+          "effective_date": "2018-05-25"
+        },
+        {
+          "anchor_id": "art-5-1-e",
+          "ref": "Art. 5(1)(e)",
+          "summary": "Storage limitation: personal data must be kept in a form which permits identification of data subjects for no longer than is necessary for the purposes for which they are processed, with longer storage only for archiving, research or statistical purposes under Art. 89(1).",
           "effective_date": "2018-05-25"
         },
         {
           "anchor_id": "art-9",
           "ref": "Art. 9",
-          "summary": "General prohibition on processing special categories of personal data unless a statutory exception applies.",
+          "summary": "Processing of special categories of personal data is prohibited unless one of the exceptions in Art. 9(2) applies.",
+          "effective_date": "2018-05-25"
+        },
+        {
+          "anchor_id": "art-9-2-g",
+          "ref": "Art. 9(2)(g)",
+          "summary": "Exception for processing necessary for reasons of substantial public interest, on the basis of Union or Member State law that is proportionate to the aim pursued, respects the essence of the right to data protection and provides suitable and specific safeguards.",
           "effective_date": "2018-05-25"
         }
       ],
@@ -449,18 +662,123 @@
         "feed_type": "manual",
         "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
         "drift_status": "clean",
         "ttl_status": "fresh",
         "has_unofficial_translation": false
+      }
+    },
+    "il.data-security-regs.2017": {
+      "id": "il.data-security-regs.2017",
+      "schema_version": "0.1",
+      "type": "regulation",
+      "authority_level": "binding",
+      "issuer": "Minister of Justice (State of Israel), with the approval of the Knesset Constitution, Law and Justice Committee",
+      "jurisdiction": "IL",
+      "title": "Protection of Privacy Regulations (Data Security), 5777-2017",
+      "canonical_url": "https://www.nevo.co.il/law_html/law00/144811.htm",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "he",
+          "is_authoritative": true,
+          "url": "https://www.nevo.co.il/law_html/law00/144811.htm",
+          "note": "The binding Hebrew text was published in the Regulations File (Kovetz HaTakanot) 5777 no. 7809 of 8.5.2017, p. 1022. Nevo's consolidated version is unofficial."
+        },
+        {
+          "code": "en",
+          "is_authoritative": false,
+          "url": "https://www.gov.il/BlobFolder/legalinfo/data_security_regulation/en/5777%E2%80%932017.pdf",
+          "note": "Unofficial English translation by the Privacy Protection Authority; only the Hebrew text is binding."
+        }
+      ],
+      "effective_from": "2018-05-08",
+      "phased_dates": [
+        {
+          "date": "2017-04-05",
+          "milestone": "Signed by the Minister of Justice under s.36 of the Protection of Privacy Law"
+        },
+        {
+          "date": "2017-05-08",
+          "milestone": "Published in the Regulations File (Kovetz HaTakanot) 5777 no. 7809, p. 1022"
+        },
+        {
+          "date": "2018-05-08",
+          "milestone": "In force, one year after publication (reg. 22)"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "reg-1",
+          "ref": "Reg. 1 (authorized user)",
+          "summary": "An authorized user is a person with access, by permission of the controller or processor, to data from the database, to the database systems, or to information or a component needed to operate or access the database. A processor that is not an individual, and those with access by the processor's permission, are not the controller's authorized users."
+        },
+        {
+          "anchor_id": "first-schedule-1",
+          "ref": "First Schedule, item 1",
+          "summary": "Medium security level: a database mainly for collecting data to transfer to third parties as a regular professional activity, including direct mailing (1(1)); a public body's database (1(2)); a database with data listed in 1(3): intimate life, medical or mental condition, genetic, political or religious views, criminal records, telecommunication, biometric, financial or revealing consumption data."
+        },
+        {
+          "anchor_id": "first-schedule-2",
+          "ref": "First Schedule, item 2",
+          "summary": "An item 1(3) database is at the basic level instead if it has no more than ten authorized users, or if it holds only data of types 1(3)(b), (e), (f), (g) (facial photos only) or (h) about the controller's employees or suppliers, used solely for business management and without data of types (a), (c), (d), other (g) or (i)."
+        },
+        {
+          "anchor_id": "second-schedule",
+          "ref": "Second Schedule",
+          "summary": "High security level: a database under First Schedule item 1(1) or 1(3), including such a database of a public body, that contains information about 100,000 persons or more, or that has more than 100 authorized users."
+        },
+        {
+          "anchor_id": "reg-5-c-d",
+          "ref": "Reg. 5(c)-(d)",
+          "summary": "For a high-level database, the controller must conduct a data security risk assessment and penetration tests of the database systems at least once every eighteen months, discuss the results and fix the shortcomings found."
+        },
+        {
+          "anchor_id": "reg-8-9",
+          "ref": "Regs. 8-9",
+          "summary": "Access permissions follow each role's needs, with an up-to-date list of roles, permissions and authorized users (reg. 8). Only listed users may use the database; at the medium and high levels users are identified, as far as possible, by a physical means under their exclusive control, and passwords change at least every six months (reg. 9)."
+        },
+        {
+          "anchor_id": "reg-10",
+          "ref": "Reg. 10",
+          "summary": "Medium- and high-level database systems need an automatic recording mechanism that logs access attempts (user, time, component, access type, scope and result), alerts when it is disabled or modified, is reviewed routinely, and keeps its records for at least 24 months."
+        },
+        {
+          "anchor_id": "reg-11-c-d",
+          "ref": "Reg. 11(c)-(d)",
+          "summary": "Security incidents must be discussed at least once a year at the medium level and at least quarterly at the high level. A severe security incident, which at the high level includes any unauthorized use of data or damage to its integrity, must be reported to the Registrar immediately."
+        },
+        {
+          "anchor_id": "reg-13-b",
+          "ref": "Reg. 13(b)",
+          "summary": "The controller must separate, to the extent reasonably possible, the database systems that give access to data from its other computer systems. Under reg. 21 this applies at the basic, medium and high levels."
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://www.nevo.co.il/law_html/law00/144811.htm",
+        "check_cadence_days": 90,
+        "last_checked": "2026-12-18",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-18",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": true
       }
     },
     "il.ppl.1981": {
@@ -470,61 +788,91 @@
       "authority_level": "binding",
       "issuer": "Knesset (State of Israel)",
       "jurisdiction": "IL",
-      "title": "Protection of Privacy Law, 5741-1981 (as amended by Amendment No. 13)",
-      "canonical_url": "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046",
+      "title": "Protection of Privacy Law, 5741-1981 (as amended, including Amendment No. 13, 5784-2024)",
+      "canonical_url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234",
       "canonical_uri_scheme": "OFFICIAL_URL",
       "languages": [
         {
           "code": "he",
           "is_authoritative": true,
-          "url": "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046",
-          "note": "Authoritative Hebrew Sefer HaChukim text in the Knesset National Legislation Database (including Amendment No. 13, SH 3270)."
+          "url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234",
+          "note": "The Knesset record indexes the authoritative Reshumot texts: the original law (Sefer HaChukim 5741, p. 128) and Amendment No. 13 (Sefer HaChukim 3287, 14 Aug 2024, p. 1430)."
         },
         {
           "code": "en",
           "is_authoritative": false,
           "url": "https://www.gov.il/BlobFolder/legalinfo/legislation/en/Protection-of-Privacy-Law57411981unofficialtranslatioup.pdf",
-          "note": "Unofficial English translation published by the Israeli Ministry of Justice; Hebrew Sefer HaChukim text prevails."
+          "note": "Unofficial English translation by the Privacy Protection Authority (Ministry of Justice), updated after Amendment No. 13; only the Hebrew text is binding."
         }
       ],
-      "effective_from": "1981-09-09",
+      "effective_from": "1981-03-11",
       "phased_dates": [
         {
+          "date": "1981-03-11",
+          "milestone": "Published in Reshumot (Sefer HaChukim 5741, p. 128); Chapter A, including s.2, in force on publication"
+        },
+        {
+          "date": "1981-09-11",
+          "milestone": "Chapter B (databases) in force six months after publication under s.37; date computed from Nevo's unofficial consolidation"
+        },
+        {
+          "date": "2024-08-14",
+          "milestone": "Amendment No. 13, 5784-2024, published in Sefer HaChukim 3287, p. 1430 (passed by the Knesset on 5 August 2024)"
+        },
+        {
           "date": "2025-08-14",
-          "milestone": "Amendment No. 13 enters into force (Controller/Holder definitions, mandatory DPO under Sec. 17B1, expanded PPA administrative fines)"
+          "milestone": "Amendment No. 13 in force, including the DPO duty (s.17B1), new notice items (s.11), enforcement orders and monetary sanctions"
         }
       ],
       "anchors": [
         {
           "anchor_id": "sec-2-9",
-          "ref": "Sec. 2(9) & Purpose Binding",
-          "summary": "Prohibits using or passing on information about a person's private affairs for a purpose other than that for which it was provided without lawful authority.",
-          "effective_date": "1981-09-09",
-          "last_amended_date": "2025-08-14",
-          "amended_by": "Amendment No. 13 (2024)"
+          "ref": "Sec. 2(9)",
+          "summary": "Using information about a person's private affairs, or passing it on, other than for the purpose for which it was given is an infringement of privacy (s.2(9)). Infringement without consent is prohibited (s.1); consent means informed consent, express or implied (s.3). Defenses are in s.18. Wilful infringement is an offence with up to 5 years' imprisonment (s.5).",
+          "effective_date": "1981-03-11"
         },
         {
-          "anchor_id": "sec-17b1-dpo",
-          "ref": "Sec. 17B1 (DPO & Sensitive Data)",
-          "summary": "Establishes mandatory DPO appointment and oversight duties for controllers and holders processing especially sensitive information on a significant scale.",
+          "anchor_id": "sec-8-b",
+          "ref": "Sec. 8(b)",
+          "summary": "Information in a database may be processed only for the database's lawful purpose. Since Amendment No. 13, processing for an unlawful purpose carries a monetary sanction of NIS 4 per data subject (NIS 8 for data of special sensitivity), at least NIS 200,000, index-linked.",
+          "effective_date": "1981-09-11"
+        },
+        {
+          "anchor_id": "sec-11",
+          "ref": "Sec. 11",
+          "summary": "A request for data to be kept in a database must state whether providing it is a legal duty or voluntary and the consequences of refusing, the purpose, the controller's name and contact details (s.11(2a)), the recipients and their purposes, and the rights of access and correction under ss.13-14 (item 4). Amendment No. 13 added items 2a and 4.",
+          "effective_date": "1981-09-11",
+          "last_amended_date": "2025-08-14",
+          "amended_by": "Protection of Privacy Law (Amendment No. 13), 5784-2024"
+        },
+        {
+          "anchor_id": "sec-17b1",
+          "ref": "Sec. 17B1(a)",
+          "summary": "A data protection officer must be appointed by (1) public bodies, other than security bodies; (2) data brokers holding data on more than 10,000 people; (3) controllers or processors whose main activities involve regular, systematic monitoring on a significant scale; (4) those whose main activity includes processing data of special sensitivity on a significant scale.",
           "effective_date": "2025-08-14",
           "last_amended_date": "2025-08-14",
-          "amended_by": "Amendment No. 13 (2024)"
+          "amended_by": "Inserted by the Protection of Privacy Law (Amendment No. 13), 5784-2024"
+        },
+        {
+          "anchor_id": "sec-23ke-23kf",
+          "ref": "Secs. 23KE and 23KF (numbering of the PPA translation)",
+          "summary": "Related enforcement provisions added by Amendment No. 13 for s.2(9): orders of the Head of the Privacy Protection Authority (s.23KE), and monetary sanctions for not complying with them under the monetary-sanction article (s.23KF in the PPA's English translation).",
+          "effective_date": "2025-08-14"
         }
       ],
       "status": "amended",
       "watch_feed": {
         "feed_type": "manual",
-        "url": "https://www.gov.il/BlobFolder/legalinfo/legislation/en/Protection-of-Privacy-Law57411981unofficialtranslatioup.pdf",
+        "url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft",
-        "archive_url": "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046"
+        "archive_url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234"
       },
       "_compiled": {
         "drift_status": "clean",
@@ -539,29 +887,77 @@
       "authority_level": "standard",
       "issuer": "NIST",
       "jurisdiction": "GLOBAL",
-      "title": "NIST Privacy Framework: A Tool for Improving Privacy Through Enterprise Risk Management (v1.0 / v1.1)",
-      "canonical_url": "https://www.nist.gov/privacy-framework",
+      "title": "NIST Privacy Framework: A Tool for Improving Privacy Through Enterprise Risk Management, Version 1.0 (NIST CSWP 01162020)",
+      "canonical_url": "https://www.nist.gov/system/files/documents/2020/01/16/NIST%20Privacy%20Framework_V1.0.pdf",
       "canonical_uri_scheme": "OFFICIAL_URL",
       "effective_from": "2020-01-16",
       "anchors": [
         {
           "anchor_id": "ct-dm-p1",
-          "ref": "CT.DM-P1",
-          "summary": "Data elements can be accessed for review and minimized across processing pipelines.",
+          "ref": "CT.DM-P1 (Privacy Framework 1.0)",
+          "summary": "Data elements can be accessed for review.",
           "effective_date": "2020-01-16"
         }
       ],
-      "status": "in_force",
+      "status": "superseded",
+      "superseded_by": "nist.privacy.1.1",
       "watch_feed": {
         "feed_type": "manual",
         "url": "https://www.nist.gov/privacy-framework",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
+    "nist.privacy.1.1": {
+      "id": "nist.privacy.1.1",
+      "schema_version": "0.1",
+      "type": "standard",
+      "authority_level": "standard",
+      "issuer": "NIST",
+      "jurisdiction": "GLOBAL",
+      "title": "NIST Privacy Framework 1.1 (NIST CSWP 40, DOI 10.6028/NIST.CSWP.40)",
+      "canonical_url": "https://csrc.nist.gov/pubs/cswp/40/nist-privacy-framework-11/final",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "effective_from": "2026-12-08",
+      "supersedes": [
+        "nist.privacy.1.0"
+      ],
+      "anchors": [
+        {
+          "anchor_id": "ct-dm-p",
+          "ref": "CT.DM-P (Data Processing Management)",
+          "summary": "Data are managed consistent with the organization's risk strategy to protect individuals' privacy, increase manageability, and enable the implementation of privacy principles (e.g., individual participation, data quality, data minimization).",
+          "effective_date": "2026-12-08"
+        },
+        {
+          "anchor_id": "ct-dm-p9",
+          "ref": "CT.DM-P9",
+          "summary": "Log records are determined, documented, implemented, and reviewed in accordance with policy and incorporating the principle of data minimization.",
+          "effective_date": "2026-12-08"
+        }
+      ],
+      "status": "current",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://csrc.nist.gov/pubs/cswp/40/nist-privacy-framework-11/final",
+        "check_cadence_days": 90,
+        "last_checked": "2026-12-18",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -575,9 +971,9 @@
       "schema_version": "0.1",
       "type": "legislation",
       "authority_level": "binding",
-      "issuer": "United Kingdom Parliament",
+      "issuer": "UK Parliament; modifications by the Secretary of State (SI 2019/419) and by Acts of Parliament",
       "jurisdiction": "GB",
-      "title": "UK General Data Protection Regulation (Retained Regulation (EU) 2016/679 & Data Protection Act 2018)",
+      "title": "UK GDPR (assimilated law derived from Regulation (EU) 2016/679), read with the Data Protection Act 2018, as amended, including by the Data (Use and Access) Act 2025",
       "canonical_url": "https://www.legislation.gov.uk/eur/2016/679/contents",
       "canonical_uri_scheme": "OFFICIAL_URL",
       "languages": [
@@ -585,35 +981,63 @@
           "code": "en",
           "is_authoritative": true,
           "url": "https://www.legislation.gov.uk/eur/2016/679/contents",
-          "note": "Official UK National Archives consolidated retained EU law text."
+          "note": "Consolidated text on legislation.gov.uk. Assimilated law since 1 January 2024 (Retained EU Law (Revocation and Reform) Act 2023, s.5)."
         }
       ],
-      "effective_from": "2021-01-01",
+      "effective_from": "2020-12-31",
+      "phased_dates": [
+        {
+          "date": "2020-12-31",
+          "milestone": "Takes effect at IP completion day, 11.00 p.m. UK time (European Union (Withdrawal Agreement) Act 2020, s.39)"
+        },
+        {
+          "date": "2024-01-01",
+          "milestone": "Retained EU law becomes assimilated law (Retained EU Law (Revocation and Reform) Act 2023, s.5)"
+        },
+        {
+          "date": "2026-02-05",
+          "milestone": "Most Part 5 provisions of the Data (Use and Access) Act 2025 in force, including s.71 (purpose limitation) and s.80 (automated decision-making) (SI 2026/82, reg. 2)"
+        },
+        {
+          "date": "2026-06-19",
+          "milestone": "Data (Use and Access) Act 2025, s.103 (complaints) in force (SI 2026/82, reg. 3)"
+        }
+      ],
       "anchors": [
         {
           "anchor_id": "art-5-1-b",
           "ref": "UK GDPR Art. 5(1)(b)",
-          "summary": "Purpose limitation under UK GDPR: personal data must be collected for specified, explicit, and legitimate purposes.",
-          "effective_date": "2021-01-01"
+          "summary": "Purpose limitation under UK GDPR: personal data must be collected (whether from the data subject or otherwise) for specified, explicit and legitimate purposes and not further processed by or on behalf of a controller in a manner incompatible with the purposes for which the controller collected the data.",
+          "effective_date": "2020-12-31",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.71(2), in force from 19.6.2025 for specified purposes and from 5.2.2026 otherwise"
         },
         {
           "anchor_id": "art-5-1-c",
           "ref": "UK GDPR Art. 5(1)(c)",
-          "summary": "Data minimization under UK GDPR: personal data must be adequate, relevant, and limited to what is necessary.",
-          "effective_date": "2021-01-01"
+          "summary": "Data minimisation under UK GDPR: personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed.",
+          "effective_date": "2020-12-31"
+        },
+        {
+          "anchor_id": "art-5-1-e",
+          "ref": "UK GDPR Art. 5(1)(e)",
+          "summary": "Storage limitation under UK GDPR: personal data must not be kept in a form which permits identification of data subjects for longer than is necessary for the purposes for which they are processed.",
+          "effective_date": "2020-12-31",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.87(1)(a)"
         }
       ],
-      "status": "in_force",
+      "status": "amended",
       "watch_feed": {
         "feed_type": "manual",
         "url": "https://www.legislation.gov.uk/eur/2016/679/article/5",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -625,41 +1049,112 @@
     "us.ofac-50pct.2014": {
       "id": "us.ofac-50pct.2014",
       "schema_version": "0.1",
-      "type": "regulation",
-      "authority_level": "binding",
-      "issuer": "U.S. Department of the Treasury (OFAC)",
+      "type": "guidance",
+      "authority_level": "persuasive",
+      "issuer": "U.S. Department of the Treasury, Office of Foreign Assets Control (OFAC)",
       "jurisdiction": "US",
-      "title": "31 CFR Part 501 & OFAC Revised Guidance on Entities Owned by Blocked Persons (50 Percent Rule)",
-      "canonical_url": "https://ofac.treasury.gov/faqs/topic/1521",
+      "title": "OFAC Revised Guidance on Entities Owned by Persons Whose Property and Interests in Property Are Blocked (13 August 2014)",
+      "canonical_url": "https://ofac.treasury.gov/media/6186/download?inline=",
       "canonical_uri_scheme": "OFFICIAL_URL",
       "languages": [
         {
           "code": "en",
           "is_authoritative": true,
-          "url": "https://ofac.treasury.gov/faqs/topic/1521",
-          "note": "Authoritative OFAC rule treating any entity owned 50% or more in the aggregate by blocked persons as blocked by operation of law."
+          "url": "https://ofac.treasury.gov/media/6186/download?inline=",
+          "note": "OFAC guidance, read with FAQs 398 to 402. It has no force of law of its own; the binding rules are in the program regulations of 31 CFR chapter V."
         }
       ],
       "effective_from": "2014-08-13",
       "anchors": [
         {
           "anchor_id": "rule-50-percent",
-          "ref": "OFAC 50% Rule (31 CFR Ch. V)",
-          "summary": "Any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more SDN/blocked persons is itself blocked regardless of whether the entity appears on the SDN List.",
+          "ref": "Revised 50 Percent Rule guidance and FAQs 398-402",
+          "summary": "OFAC treats any entity owned 50 percent or more, directly or indirectly, individually or in the aggregate, by one or more blocked persons as itself blocked, whether or not it is on the SDN List. The test is ownership, not control (FAQ 398), and holdings are aggregated across sanctions programs (FAQ 399).",
           "effective_date": "2014-08-13"
+        }
+      ],
+      "status": "current",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://ofac.treasury.gov/faqs/topic/1521",
+        "check_cadence_days": 30,
+        "last_checked": "2026-12-18",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-18",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
+    "us.ofac-regulations.31cfr": {
+      "id": "us.ofac-regulations.31cfr",
+      "schema_version": "0.1",
+      "type": "regulation",
+      "authority_level": "binding",
+      "issuer": "U.S. Department of the Treasury, Office of Foreign Assets Control (OFAC)",
+      "jurisdiction": "US",
+      "title": "OFAC regulations, 31 CFR chapter V: sanctions program regulations, Part 501 (Reporting, Procedures and Penalties) and Part 505 (Sanctions Penalties)",
+      "canonical_url": "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-V",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "en",
+          "is_authoritative": true,
+          "url": "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-V",
+          "note": "The official, published CFR on govinfo.gov is updated annually and may not include the most recent changes shown on the eCFR."
+        }
+      ],
+      "effective_from": "2014-08-13",
+      "phased_dates": [
+        {
+          "date": "2014-08-13",
+          "milestone": "Start date used by Open LGRC for this card: OFAC's revised 50 percent guidance; each program part has its own history"
+        },
+        {
+          "date": "2026-09-25",
+          "milestone": "Part 505 (Sanctions Penalties Regulations) takes effect; it now holds the IEEPA civil penalty provisions (Federal Register document 2026-19678)"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "program-411",
+          "ref": "31 CFR Ch. V, program interpretive sections (e.g. 589.411, 590.411)",
+          "summary": "Program regulations codify the 50 percent rule: blocked persons have an interest in all property and interests in property of an entity that one or more of them own, directly or indirectly, individually or in the aggregate, 50 percent or more. Such property is blocked, and U.S. persons may not deal in it unless exempt or authorized by OFAC."
+        },
+        {
+          "anchor_id": "sec-501-603",
+          "ref": "31 CFR 501.603",
+          "summary": "Reports of blocked property: property and interests in property blocked under OFAC regulations must be reported to OFAC within 10 business days."
+        },
+        {
+          "anchor_id": "sec-501-604",
+          "ref": "31 CFR 501.604",
+          "summary": "Reports of rejected transactions: a U.S. person that rejects a transaction because processing it would violate OFAC regulations must report it to OFAC within 10 business days."
+        },
+        {
+          "anchor_id": "sec-505-401",
+          "ref": "31 CFR 505.401(a)(2)",
+          "summary": "Civil penalty for a violation of the International Emergency Economic Powers Act (IEEPA): up to the greater of $377,700 or twice the amount of the transaction, per violation.",
+          "effective_date": "2026-09-25"
         }
       ],
       "status": "in_force",
       "watch_feed": {
         "feed_type": "manual",
-        "url": "https://ofac.treasury.gov/faqs/topic/1521",
+        "url": "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-V",
         "check_cadence_days": 30,
-        "last_checked": "2026-12-15",
+        "last_checked": "2026-12-18",
         "watch_status": "ok"
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-15",
+        "verified_at": "2026-12-18",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -670,26 +1165,25 @@
     }
   },
   "principles": {
-    "ai.bias-monitoring": {
-      "id": "ai.bias-monitoring",
+    "ai.high-risk-bias-examination": {
+      "id": "ai.high-risk-bias-examination",
       "schema_version": "0.1",
       "domain": "ai-governance",
-      "title": "Detect and mitigate discriminatory bias in high-risk AI systems",
+      "title": "Examine the data sets of high-risk AI systems for bias and mitigate it",
       "version": "0.1.0",
       "status": "active",
       "maturity": "beta",
       "consensus": "evolving",
       "applicability": {
         "jurisdictions": [
-          "EEA"
+          "EU"
         ],
         "required_nexus": [
           "corporate_establishment",
           "customer_markets"
         ],
         "actor_roles": [
-          "ai_provider",
-          "ai_deployer"
+          "ai_provider"
         ],
         "ai_risk_tiers": [
           "high"
@@ -706,26 +1200,21 @@
       },
       "rule": {
         "deontic": "obligation",
-        "summary": "Providers of high-risk AI systems must systematically examine training, validation, and testing datasets for discriminatory bias, and may process special-category personal data only where strictly necessary under EU AI Act Art. 10(5) safeguards.",
+        "summary": "Providers of high-risk AI systems must subject the training, validation and testing data sets of those systems to data governance that includes examining possible biases and taking appropriate measures to detect, prevent and mitigate them (EU AI Act Art. 10(2)(f)-(g)). The duty applies from 2 December 2027 to Annex III systems and from 2 August 2028 to Annex I systems; the engine uses the Annex III date. Deployers are not bound by Art. 10.",
         "non_negotiables": [
-          "Attempt bias detection using synthetic, anonymized, or proxy data before requesting special-category personal data.",
-          "Delete special-category data immediately after bias correction or once it is no longer strictly necessary."
+          "Document the bias examination of each training, validation and testing data set and the measures taken against the biases found.",
+          "Use special categories of personal data for this only under the Art. 4a(1) conditions (see ai.special-category-bias-detection)."
         ],
         "interpretations": {
-          "conservative": "Restrict bias testing to synthetic and anonymized datasets; escalate to legal counsel before any special-category data ingestion.",
-          "balanced": "Permit Art. 10(5) special-category bias testing exclusively inside an isolated ephemeral enclave with documented strict-necessity proof and immediate deletion.",
-          "pragmatic": "Permitted only under documented Art. 10(5) safeguards; pragmatic appetite cannot waive statutory deletion or strict-necessity rules."
+          "conservative": "Open LGRC policy choice: run the bias examination and mitigation on every high-risk model release now, before the duty applies, and keep the records with the technical documentation.",
+          "balanced": "Plan and pilot the examination now so that it is in place by 2 December 2027 for Annex III systems or 2 August 2028 for Annex I systems."
         },
         "interpretations_grounding": {
           "conservative": [
-            "eu.gdpr.2016#art-9"
+            "eu.ai-act.2024#art-10-2-f-g"
           ],
           "balanced": [
-            "eu.ai-act.2024#art-10-5",
-            "eu.gdpr.2016#art-9"
-          ],
-          "pragmatic": [
-            "eu.ai-act.2024#art-10-5"
+            "eu.ai-act.2024#art-10-2-f-g"
           ]
         }
       },
@@ -733,17 +1222,17 @@
         {
           "source_id": "eu.ai-act.2024",
           "anchor_ids": [
-            "art-10-5"
+            "art-10-2-f-g"
           ],
           "relation": "mandates",
-          "ref": "Art. 10(5)"
+          "ref": "Art. 10(2)(f)-(g)"
         }
       ],
       "counsel": {
         "technological": [
           {
-            "control_id": "ai.bias.synthetic-first",
-            "control": "Run automated fairness and disparate-impact evaluations on synthetic or anonymized benchmarks prior to any sensitive-data evaluation.",
+            "control_id": "ai.bias.dataset-examination",
+            "control": "Examine training, validation and testing data sets for possible biases with documented fairness metrics per affected group, before each release and whenever a data set changes.",
             "waivable": false,
             "roles": [
               "engineer",
@@ -751,17 +1240,181 @@
             ],
             "effort": "medium",
             "tiers": {
-              "startup": "Run open-source fairness evaluation suite (e.g., Fairlearn) on synthetic test fixtures before release.",
-              "growth": "Integrate automated demographic-parity gates into ML CI/CD pipelines.",
-              "enterprise": "Continuous bias-drift monitoring across production cohorts with automated rollback triggers."
+              "startup": "Run an open-source fairness evaluation suite (e.g., Fairlearn) on each data set before release.",
+              "growth": "Add automated data-set bias checks to the ML pipeline with documented thresholds.",
+              "enterprise": "Continuous bias monitoring across data-set versions with release gates and audit trails."
             },
             "evidence": [
-              "Pre-release fairness benchmark report"
+              "Data-set bias examination report per release"
+            ]
+          },
+          {
+            "control_id": "ai.bias.mitigation-measures",
+            "control": "Apply and document measures that detect, prevent and mitigate the biases found, and re-test the data sets and the model after mitigation.",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "pm"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Bias mitigation log with before-and-after test results"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "ai.bias.examination-record",
+            "control": "Keep the bias examination and mitigation records with the system's technical documentation for the conformity assessment.",
+            "waivable": false,
+            "roles": [
+              "pm",
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Technical documentation section on data governance and bias"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Up to EUR 15M or 3% of global annual turnover for high-risk AI obligations (EU AI Act Art. 99(4))",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record, split from ai.bias-monitoring: the Art. 10(2)(f)-(g) bias-examination duty of high-risk AI providers, which applies from 2027-12-02 (Annex III) and 2028-08-02 (Annex I) after Regulation (EU) 2026/1744."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-18",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-18"
+      },
+      "uuid": "dda7f6a3-a3b5-5298-89a8-89157ccbda30",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "ai.special-category-bias-detection": {
+      "id": "ai.special-category-bias-detection",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Process special-category data for AI bias detection and correction only under the Article 4a conditions",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "EU"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer"
+        ],
+        "conditions": {
+          "all_of": [
+            "special_category_data",
+            "bias_testing"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "permission",
+        "summary": "Since 27 July 2026, EU AI Act Art. 4a lets providers of high-risk AI systems (Art. 4a(1)), and providers and deployers of other AI systems and models and deployers of high-risk systems (Art. 4a(2)), exceptionally process special categories of personal data to the extent strictly necessary to detect and correct bias, only if every condition in Art. 4a(1)(a)-(f) is met. The GDPR still applies. Art. 4a(2) creates no duty to run bias detection.",
+        "non_negotiables": [
+          "(a) Use special-category data only if bias detection and correction cannot be done effectively with other data, including synthetic or anonymised data.",
+          "(d) Do not transmit or transfer the data to other parties, and do not let them access it.",
+          "(e) Delete the data once the bias has been corrected or the data reach the end of their retention period, whichever comes first.",
+          "(f) Record in the record of processing activities why the processing was strictly necessary and why other data could not achieve the objective."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: test on synthetic or anonymised data first, and process no real special-category data until counsel and the DPO approve the Art. 4a strict-necessity record.",
+          "balanced": "Process special-category data in an isolated environment once conditions (a) to (f) are documented and met, and delete it when the bias is corrected or the retention period ends."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "eu.gdpr.2016#art-9",
+            "eu.ai-act.2024#art-4a-1"
+          ],
+          "balanced": [
+            "eu.ai-act.2024#art-4a-1",
+            "eu.ai-act.2024#art-4a-2"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "eu.ai-act.2024",
+          "anchor_ids": [
+            "art-4a-1",
+            "art-4a-2"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 4a(1), Art. 4a(2)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.bias.synthetic-first",
+            "control": "Run fairness and disparate-impact evaluations on synthetic or anonymised data first, and record why they cannot detect or correct the bias effectively (Art. 4a(1)(a)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "auditor"
+            ],
+            "effort": "medium",
+            "tiers": {
+              "startup": "Run an open-source fairness evaluation suite (e.g., Fairlearn) on synthetic test fixtures.",
+              "growth": "Integrate automated demographic-parity gates on synthetic benchmarks into the ML CI/CD pipeline.",
+              "enterprise": "Maintain synthetic benchmark suites per protected attribute with documented coverage limits."
+            },
+            "evidence": [
+              "Synthetic or anonymised fairness benchmark report"
+            ]
+          },
+          {
+            "control_id": "ai.bias.reuse-limits",
+            "control": "Apply technical limits on re-use of the special-category data and state-of-the-art security and privacy-preserving measures, including pseudonymisation (Art. 4a(1)(b)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Pseudonymisation and re-use restriction configuration"
+            ]
+          },
+          {
+            "control_id": "ai.bias.access-controls",
+            "control": "Secure and protect the data with strict, documented access controls so that only authorised persons under confidentiality obligations can access it (Art. 4a(1)(c)).",
+            "waivable": false,
+            "roles": [
+              "security",
+              "dpo"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Access control list and access log for the bias-testing data"
             ]
           },
           {
             "control_id": "ai.bias.ephemeral-enclave",
-            "control": "Isolate any Art. 10(5) special-category bias testing in a dedicated, encrypted, zero-egress ephemeral compute environment with automated post-run cryptographic wipe.",
+            "control": "Keep the special-category data in an isolated, zero-egress environment, so that it is not transmitted or transferred to other parties and they cannot access it (Art. 4a(1)(d)).",
             "waivable": false,
             "roles": [
               "engineer",
@@ -769,20 +1422,32 @@
             ],
             "effort": "high",
             "tiers": {
-              "startup": "Single-use isolated container with encrypted tmpfs and automated destroy script.",
-              "growth": "Dedicated VPC enclave with IAM break-glass logging and automated post-job wipe.",
+              "startup": "Single-use isolated container with encrypted storage and an automated destroy script.",
+              "growth": "Dedicated VPC enclave with break-glass logging and no outbound network routes.",
               "enterprise": "Confidential computing enclave with attestation logs and zero-egress DLP enforcement."
             },
             "evidence": [
-              "Enclave IaC configuration and zero-egress verification",
-              "Cryptographic deletion attestation log"
+              "Enclave configuration and zero-egress verification"
+            ]
+          },
+          {
+            "control_id": "ai.bias.deletion",
+            "control": "Delete the special-category data automatically once the bias has been corrected or the data reach the end of their retention period, whichever comes first (Art. 4a(1)(e)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "dpo"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Deletion log tied to the bias-correction ticket"
             ]
           }
         ],
         "organizational": [
           {
             "control_id": "ai.bias.necessity-log",
-            "control": "Document why bias detection cannot be effectively accomplished using synthetic or anonymized data before invoking Art. 10(5).",
+            "control": "Record in the record of processing activities why processing special-category data was strictly necessary to detect and correct bias and why other data could not achieve it (Art. 4a(1)(f)).",
             "waivable": false,
             "roles": [
               "pm",
@@ -791,12 +1456,12 @@
             ],
             "effort": "low",
             "tiers": {
-              "startup": "1-page strict-necessity memo approved by counsel and ML lead.",
-              "growth": "Standardized Art. 10(5) Technical Necessity Record stored in compliance repository.",
-              "enterprise": "Signed Art. 10(5) governance dossier linked to EU AI Act Annex IV technical documentation."
+              "startup": "One-page strict-necessity record approved by counsel and the ML lead.",
+              "growth": "Standard Art. 4a necessity record template stored in the compliance repository.",
+              "enterprise": "Signed Art. 4a record linked to the record of processing activities and the technical documentation."
             },
             "evidence": [
-              "Approved Art. 10(5) strict-necessity record"
+              "Approved Art. 4a strict-necessity record"
             ]
           }
         ]
@@ -809,29 +1474,29 @@
         }
       ],
       "risk_profile": {
-        "severity": "critical",
-        "statutory_penalty_ceiling": "Up to EUR 15M or 3% of global annual turnover for high-risk AI obligations (EU AI Act Art. 99(4))",
-        "enforcement_priority": "active_enforcement"
+        "severity": "high",
+        "statutory_penalty_ceiling": "Processing outside Art. 4a may breach GDPR Art. 9: up to EUR 20M or 4% of total worldwide annual turnover, whichever is higher (GDPR Art. 83(5))",
+        "enforcement_priority": "emerging"
       },
       "provenance": {
         "ai_assisted": true,
-        "changelog_summary": "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+        "changelog_summary": "New record, split from ai.bias-monitoring: the Art. 4a permission inserted by Regulation (EU) 2026/1744 in place of the deleted Art. 10(5), with conditions (a) to (f) as non-waivable controls."
       },
       "lifecycle": {
         "volatility": "high",
-        "last_verified": "2026-12-15",
+        "last_verified": "2026-12-18",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-03-15"
+        "next_review_due": "2027-03-18"
       },
-      "uuid": "56931e82-af55-5009-a5dc-6510314d85b2",
+      "uuid": "b775ffc7-b071-5e39-83cd-95b06ba0c42d",
       "_compiled": {
-        "pragmatic_capped_at_balanced": false,
+        "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
         "ttl_status": "fresh",
         "policy_rule_hashes": {
-          "runtime/hooks/rules/ai-enclave-egress.rego": "1ac02834c3530609127169ed541c8864d2451b43aa0e38f78d1ec256e0dd58e7"
+          "runtime/hooks/rules/ai-enclave-egress.rego": "9fe28e70df38e3dfa1b14b1071f22628e000f14f5b3ad1e57159281bb9940b39"
         }
       }
     },
@@ -839,8 +1504,8 @@
       "id": "ets.sanctions-50pct-screening",
       "schema_version": "0.1",
       "domain": "ethics-trade-sanctions",
-      "title": "Block onboarding and transactions with entities owned >=50% by sanctioned persons",
-      "version": "0.1.0",
+      "title": "Do not deal with entities owned 50% or more by blocked persons, and report blocked or rejected dealings to OFAC",
+      "version": "0.2.0",
       "status": "active",
       "maturity": "beta",
       "consensus": "settled",
@@ -849,9 +1514,7 @@
           "US"
         ],
         "required_nexus": [
-          "corporate_establishment",
-          "customer_markets",
-          "compute_regions"
+          "corporate_establishment"
         ],
         "actor_roles": [
           "exporter",
@@ -873,32 +1536,50 @@
       },
       "rule": {
         "deontic": "prohibition",
-        "summary": "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons.",
+        "summary": "U.S. persons generally may not deal, directly or indirectly, with an entity owned 50 percent or more, individually or in the aggregate, by one or more blocked persons, unless the dealing is exempt or authorized by an OFAC general or specific license. The test is ownership, not control. Blocked property and rejected transactions must be reported to OFAC within 10 business days. Non-U.S. persons can be liable for causing a violation.",
         "non_negotiables": [
-          "Aggregate direct and indirect beneficial ownership across all blocked persons before activating tenant provisioning or payment rails.",
-          "Freeze blocked counterparty onboarding immediately and route potential matches to Trade & Sanctions Counsel for OFAC reporting review."
+          "Aggregate direct and indirect ownership across all blocked persons before activating tenant provisioning or payment rails.",
+          "Block or reject the dealing, route the match to sanctions counsel, and report blocked property (31 CFR 501.603) or the rejected transaction (31 CFR 501.604) to OFAC within 10 business days."
         ],
         "interpretations": {
-          "conservative": "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons.",
-          "balanced": "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons.",
-          "pragmatic": "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons."
-        }
+          "conservative": "Screen every counterparty with aggregate ownership tracing wherever the organization has any U.S. connection, such as U.S. compute or cloud providers, U.S.-dollar payments, U.S.-person staff or U.S. suppliers: each can expose a non-U.S. company to liability for causing a violation.",
+          "balanced": "Apply the rule to U.S.-established entities. For non-U.S. entities, screen dealings that involve U.S. persons, U.S. compute, the U.S. financial system, or a Cuba, Iran or North Korea program that reaches foreign entities owned or controlled by U.S. persons."
+        },
+        "escalate_when_applicable": true
       },
       "grounded_in": [
+        {
+          "source_id": "us.ofac-regulations.31cfr",
+          "anchor_ids": [
+            "program-411",
+            "sec-501-603",
+            "sec-501-604"
+          ],
+          "relation": "mandates",
+          "ref": "31 CFR Ch. V, program interpretive sections (e.g. 589.411, 590.411), 31 CFR 501.603, 31 CFR 501.604"
+        },
+        {
+          "source_id": "us.ofac-regulations.31cfr",
+          "anchor_ids": [
+            "sec-505-401"
+          ],
+          "relation": "mandates",
+          "ref": "31 CFR 505.401(a)(2)"
+        },
         {
           "source_id": "us.ofac-50pct.2014",
           "anchor_ids": [
             "rule-50-percent"
           ],
-          "relation": "mandates",
-          "ref": "OFAC 50% Rule (31 CFR Ch. V)"
+          "relation": "interprets",
+          "ref": "Revised 50 Percent Rule guidance and FAQs 398-402"
         }
       ],
       "counsel": {
         "technological": [
           {
             "control_id": "ets.ofac.beneficial-ownership-gate",
-            "control": "Enforce automated UBO (Ultimate Beneficial Owner) aggregation and SDN screening gate at tenant provisioning and billing checkout.",
+            "control": "Enforce automated beneficial-ownership aggregation and SDN screening at tenant provisioning and billing checkout, and block when blocked persons together own 50 percent or more.",
             "waivable": false,
             "roles": [
               "engineer",
@@ -906,9 +1587,9 @@
             ],
             "effort": "medium",
             "tiers": {
-              "startup": "Integrate KYB/OFAC screening API blocking automated signup when aggregate SDN ownership >= 50%.",
-              "growth": "Automated daily delta re-screening of active customer UBO trees with webhook tenant suspension.",
-              "enterprise": "Multi-list graph UBO resolution engine covering OFAC SDN, EU Consolidated, and UK OFSI lists with immutable audit ledger."
+              "startup": "Integrate a KYB and OFAC screening API that blocks automated signup when aggregate SDN ownership is 50% or more.",
+              "growth": "Automated daily re-screening of active customers' ownership trees with webhook tenant suspension.",
+              "enterprise": "Multi-list ownership graph covering the OFAC SDN List and the EU and UK consolidated lists, with each regime's own threshold and an immutable audit ledger."
             },
             "evidence": [
               "KYB/OFAC screening gate configuration and block logs"
@@ -918,7 +1599,7 @@
         "organizational": [
           {
             "control_id": "ets.ofac.counsel-escalation-sop",
-            "control": "Hold potential >=50% UBO hits in quarantine and escalate within 24 hours to Sanctions Counsel for blocking/reporting determination.",
+            "control": "Hold potential matches of 50 percent or more and escalate them to sanctions counsel within 24 hours (an Open LGRC policy default) for the blocking and reporting decision.",
             "waivable": false,
             "roles": [
               "counsel",
@@ -926,32 +1607,46 @@
             ],
             "effort": "low",
             "evidence": [
-              "Sanctions hit disposition and OFAC escalation log"
+              "Sanctions hit disposition and escalation log"
+            ]
+          }
+        ],
+        "legal_contractual": [
+          {
+            "control_id": "ets.ofac.ofac-reporting",
+            "control": "Report blocked property (31 CFR 501.603) and rejected transactions (31 CFR 501.604) to OFAC within 10 business days.",
+            "waivable": false,
+            "roles": [
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "OFAC blocked-property and rejected-transaction reports with filing dates"
             ]
           }
         ]
       },
       "risk_profile": {
         "severity": "critical",
-        "statutory_penalty_ceiling": "Strict-liability civil penalties per violation under IEEPA (50 U.S.C. 1705) plus criminal liability for willful violations",
+        "statutory_penalty_ceiling": "IEEPA: civil, the greater of $377,700 or twice the transaction value per violation (31 CFR 505.401(a)(2)); criminal, up to $1,000,000 and/or 20 years (50 U.S.C. 1705(c))",
         "enforcement_priority": "active_enforcement"
       },
       "provenance": {
         "ai_assisted": true,
-        "changelog_summary": "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+        "changelog_summary": "Grounded in the binding OFAC regulations (31 CFR chapter V) with the 2014 guidance as interpretation; corrected the summary, penalties and nexus (U.S. establishment only); added OFAC reporting; escalates whenever it applies."
       },
       "lifecycle": {
         "volatility": "low",
-        "last_verified": "2026-12-15",
+        "last_verified": "2026-12-18",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-12-15"
+        "next_review_due": "2027-12-18"
       },
-      "uuid": "16c3fb1e-9a76-5b7f-808f-314b2d632257",
+      "uuid": "32281377-bb3c-5dc7-a680-c5da65f69974",
       "_compiled": {
-        "pragmatic_capped_at_balanced": false,
-        "settled_interpretations_hydrated": true,
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
         "ttl_status": "fresh",
         "policy_rule_hashes": {}
       }
@@ -960,8 +1655,8 @@
       "id": "priv.data-minimization",
       "schema_version": "0.1",
       "domain": "privacy",
-      "title": "Collect and retain only strictly necessary personal data",
-      "version": "0.1.0",
+      "title": "Keep personal data adequate, relevant and limited to what is necessary for its purposes",
+      "version": "0.2.0",
       "status": "active",
       "maturity": "beta",
       "consensus": "settled",
@@ -989,15 +1684,15 @@
       },
       "rule": {
         "deontic": "obligation",
-        "summary": "Personal data collected, processed, or retained must be adequate, relevant, and strictly limited to what is necessary for the explicit, documented purpose.",
+        "summary": "Personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed (GDPR and UK GDPR Art. 5(1)(c)), collected for specified, explicit and legitimate purposes (Art. 5(1)(b)), and kept in identifiable form no longer than those purposes require (Art. 5(1)(e)). The controller is accountable for compliance (Art. 5(2)).",
         "non_negotiables": [
-          "Every ingested personal data field must map to a documented lawful purpose before production ingestion.",
-          "Retention TTLs must be enforced automatically rather than relying on manual deletion."
+          "Every ingested personal data field must map to a documented purpose before production ingestion.",
+          "Set a retention period per purpose and enforce it automatically rather than by manual deletion."
         ],
         "interpretations": {
           "conservative": "Block ingestion of any unmapped or free-text field until Data Protection Officer sign-off and automated PII scrubbing are active.",
           "balanced": "Allowlist structured fields per documented purpose, scrub logs at ingestion, and enforce automated retention TTLs.",
-          "pragmatic": "Permitted only for low-sensitivity telemetry with 30-day rolling TTL and documented DPO review scheduled within 14 days."
+          "pragmatic": "Open LGRC policy default, not a legal reading: low-sensitivity telemetry may run on a 30-day rolling TTL with a documented DPO review within 14 days. No statute or regulator sets these figures."
         }
       },
       "grounded_in": [
@@ -1005,27 +1700,30 @@
           "source_id": "eu.gdpr.2016",
           "anchor_ids": [
             "art-5-1-b",
-            "art-5-1-c"
+            "art-5-1-c",
+            "art-5-1-e"
           ],
           "relation": "mandates",
-          "ref": "Art. 5(1)(b), Art. 5(1)(c)"
+          "ref": "Art. 5(1)(b), Art. 5(1)(c), Art. 5(1)(e)"
         },
         {
           "source_id": "uk.uk-gdpr.2018",
           "anchor_ids": [
             "art-5-1-b",
-            "art-5-1-c"
+            "art-5-1-c",
+            "art-5-1-e"
           ],
           "relation": "mandates",
-          "ref": "UK GDPR Art. 5(1)(b), UK GDPR Art. 5(1)(c)"
+          "ref": "UK GDPR Art. 5(1)(b), UK GDPR Art. 5(1)(c), UK GDPR Art. 5(1)(e)"
         },
         {
-          "source_id": "nist.privacy.1.0",
+          "source_id": "nist.privacy.1.1",
           "anchor_ids": [
-            "ct-dm-p1"
+            "ct-dm-p",
+            "ct-dm-p9"
           ],
           "relation": "implements",
-          "ref": "CT.DM-P1"
+          "ref": "CT.DM-P (Data Processing Management), CT.DM-P9"
         }
       ],
       "counsel": {
@@ -1051,7 +1749,7 @@
           },
           {
             "control_id": "priv.min.retention-ttl",
-            "control": "Configure automated TTL expiration policies on primary databases, data warehouses, and backups.",
+            "control": "Configure automated TTL expiration policies on primary databases, data warehouses, and backups, so that data are kept no longer than their purpose requires (storage limitation).",
             "waivable": true,
             "roles": [
               "engineer",
@@ -1119,22 +1817,22 @@
       ],
       "risk_profile": {
         "severity": "high",
-        "statutory_penalty_ceiling": "Up to EUR 20M / GBP 17.5M or 4% of global annual turnover (GDPR / UK GDPR Art. 83(5))",
+        "statutory_penalty_ceiling": "Up to EUR 20M / GBP 17.5M or 4% of total worldwide annual turnover, whichever is higher (GDPR / UK GDPR Art. 83(5))",
         "enforcement_priority": "active_enforcement"
       },
       "provenance": {
         "ai_assisted": true,
-        "changelog_summary": "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+        "changelog_summary": "Corrected the Art. 5(1)(c) test (necessary, not strictly necessary); added storage limitation (Art. 5(1)(e)) for the EU and UK; mapped NIST Privacy Framework 1.1 CT.DM-P and CT.DM-P9; labelled the pragmatic figures as an Open LGRC policy default."
       },
       "lifecycle": {
         "volatility": "low",
-        "last_verified": "2026-12-15",
+        "last_verified": "2026-12-18",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-12-15"
+        "next_review_due": "2027-12-18"
       },
-      "uuid": "959df310-fe30-5278-88c7-233d33eb00de",
+      "uuid": "11843559-3d60-5d88-8215-0b01488dae91",
       "_compiled": {
         "pragmatic_capped_at_balanced": false,
         "settled_interpretations_hydrated": false,
@@ -1144,11 +1842,11 @@
         }
       }
     },
-    "priv.il-sensitive-minimization": {
-      "id": "priv.il-sensitive-minimization",
+    "priv.il-dpo-appointment": {
+      "id": "priv.il-dpo-appointment",
       "schema_version": "0.1",
       "domain": "privacy",
-      "title": "Restrict secondary use and enforce DPO/high-security controls for sensitive Israeli databases",
+      "title": "Appoint a data protection officer in the four groups of section 17B1(a) (Israel)",
       "version": "0.1.0",
       "status": "active",
       "maturity": "beta",
@@ -1166,69 +1864,74 @@
         ],
         "conditions": {
           "all_of": [
-            "personal_data_collection",
-            "special_category_data"
-          ],
-          "none_of": [
-            "strictly_anonymized_dataset"
+            "personal_data_collection"
           ]
         },
-        "thresholds": [
+        "any_of_groups": [
           {
-            "metric": "authorized_users_count",
-            "op": "gte",
-            "value": 100
+            "all_of": [
+              "public_body"
+            ]
+          },
+          {
+            "all_of": [
+              "data_brokerage"
+            ],
+            "thresholds": [
+              {
+                "metric": "records_count",
+                "op": "gt",
+                "value": 10000
+              }
+            ]
+          },
+          {
+            "all_of": [
+              "large_scale_systematic_monitoring"
+            ]
+          },
+          {
+            "all_of": [
+              "large_scale_sensitive_data_processing"
+            ]
           }
         ]
       },
       "rule": {
         "deontic": "obligation",
-        "summary": "Under Israel's Protection of Privacy Law (Amendment No. 13) and Data Security Regulations, sensitive databases with >=100 authorized users or large-scale sensitive processing must enforce strict purpose binding, high-security segregation, and DPO oversight.",
+        "summary": "Since 14 August 2025 (Amendment No. 13), s.17B1(a) of Israel's Protection of Privacy Law requires a data protection officer for: (1) public bodies, other than security bodies; (2) data brokers holding data on more than 10,000 people; (3) controllers or processors whose main activities involve regular, systematic monitoring on a significant scale; (4) those whose main activity includes processing data of special sensitivity on a significant scale. The officer's qualifications are in s.17B3.",
         "non_negotiables": [
-          "Do not repurpose Israeli personal information for secondary AI training or cross-tenant analytics without explicit lawful consent or statutory basis (Sec. 2(9)).",
-          "Appoint a qualified Data Protection Officer (DPO) and enforce high-tier access controls when processing especially sensitive information at scale (Sec. 17B1)."
+          "Appoint the officer when any of the four groups applies; the number of authorized users does not decide it.",
+          "Appoint an officer who meets the qualifications in s.17B3."
         ],
         "interpretations": {
-          "conservative": "Segregate Israeli sensitive datasets logically, obtain explicit Hebrew/English purpose-specific consent, and require DPO approval prior to any secondary processing.",
-          "balanced": "Enforce purpose tags at ingestion, block unconsented secondary use, and route sensitive-data workflows through the appointed DPO."
+          "conservative": "Open LGRC policy choice: treat any main activity that involves data of special sensitivity or systematic monitoring of people in Israel as significant scale, and appoint an officer.",
+          "balanced": "Assess significant scale case by case. A Privacy Protection Authority opinion of 14 July 2026, reported by a secondary source, sets no numeric threshold."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "il.ppl.1981#sec-17b1"
+          ],
+          "balanced": [
+            "il.ppl.1981#sec-17b1"
+          ]
         }
       },
       "grounded_in": [
         {
           "source_id": "il.ppl.1981",
           "anchor_ids": [
-            "sec-2-9",
-            "sec-17b1-dpo"
+            "sec-17b1"
           ],
           "relation": "mandates",
-          "ref": "Sec. 2(9) & Purpose Binding, Sec. 17B1 (DPO & Sensitive Data)"
+          "ref": "Sec. 17B1(a)"
         }
       ],
       "counsel": {
-        "technological": [
-          {
-            "control_id": "priv.il.sensitive-segregation",
-            "control": "Tag and logically segregate Israeli especially sensitive data with purpose-bound access controls.",
-            "waivable": false,
-            "roles": [
-              "engineer",
-              "security"
-            ],
-            "effort": "medium",
-            "tiers": {
-              "startup": "Add purpose_scope and sensitivity_tier metadata columns with role-based DB read policies.",
-              "growth": "Enforce automated purpose-binding policy checks in data pipelines and access brokers.",
-              "enterprise": "Attribute-based access control (ABAC) enforcing per-purpose cryptographic keys and audit trails."
-            },
-            "evidence": [
-              "Database schema purpose tags and RBAC/ABAC policy config"
-            ]
-          }
-        ],
         "organizational": [
           {
             "control_id": "priv.il.dpo-appointment",
-            "control": "Designate a DPO with direct reporting access and document Amendment 13 compliance procedures.",
+            "control": "Appoint a data protection officer who meets the qualifications in s.17B3 and record the appointment.",
             "waivable": false,
             "roles": [
               "dpo",
@@ -1236,19 +1939,381 @@
             ],
             "effort": "low",
             "tiers": {
-              "startup": "Appoint fractional or internal DPO and publish contact details in privacy notice.",
-              "growth": "Establish formal DPO charter, incident escalation SLA, and annual PPA readiness review.",
-              "enterprise": "Dedicated DPO office with automated database inventory and PPA administrative fine risk register."
+              "startup": "Appoint a qualified internal or external officer and publish the contact details in the privacy notice.",
+              "growth": "Adopt a written officer charter with an incident escalation path.",
+              "enterprise": "Run a dedicated privacy office with a database inventory and a sanctions risk register."
             },
             "evidence": [
-              "Signed DPO appointment letter and published contact notice"
+              "Signed appointment letter"
+            ]
+          },
+          {
+            "control_id": "priv.il.dpo-group-assessment",
+            "control": "Assess and record which s.17B1(a) group applies, if any, including the significant-scale question for groups 3 and 4, and repeat the assessment when activities change.",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "dpo"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Dated s.17B1(a) group assessment"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Failure to appoint, groups (a)(1)-(2) only: NIS 2 or 4 per data subject, at least NIS 20,000 or 40,000, index-linked (s.23KF in the PPA's English translation)",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record, split from priv.il-sensitive-minimization: the s.17B1(a) duty to appoint a data protection officer in four groups, in force since 2025-08-14, with no user-count trigger."
+      },
+      "lifecycle": {
+        "volatility": "medium",
+        "last_verified": "2026-12-18",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-06-16"
+      },
+      "uuid": "82e56901-cce7-5046-8838-b5b4c4f6e31d",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "priv.il-high-security-level": {
+      "id": "priv.il-high-security-level",
+      "schema_version": "0.1",
+      "domain": "privacy",
+      "title": "Apply the high security level to large data-broker and sensitive-data databases (Israel)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "IL"
+        ],
+        "required_nexus": [
+          "any"
+        ],
+        "actor_roles": [
+          "controller",
+          "processor"
+        ],
+        "conditions": {
+          "all_of": [
+            "personal_data_collection"
+          ],
+          "none_of": [
+            "strictly_anonymized_dataset"
+          ]
+        },
+        "any_of_groups": [
+          {
+            "all_of": [
+              "data_brokerage"
+            ],
+            "thresholds": [
+              {
+                "metric": "authorized_users_count",
+                "op": "gt",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "all_of": [
+              "data_brokerage"
+            ],
+            "thresholds": [
+              {
+                "metric": "records_count",
+                "op": "gte",
+                "value": 100000
+              }
+            ]
+          },
+          {
+            "all_of": [
+              "il_sensitive_data_types"
+            ],
+            "none_of": [
+              "il_staff_data_business_use_only"
+            ],
+            "thresholds": [
+              {
+                "metric": "authorized_users_count",
+                "op": "gt",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "all_of": [
+              "il_sensitive_data_types"
+            ],
+            "none_of": [
+              "il_staff_data_business_use_only"
+            ],
+            "thresholds": [
+              {
+                "metric": "records_count",
+                "op": "gte",
+                "value": 100000
+              },
+              {
+                "metric": "authorized_users_count",
+                "op": "gt",
+                "value": 10
+              }
+            ]
+          }
+        ]
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Israel's Protection of Privacy Regulations (Data Security), 5777-2017, a database under First Schedule item 1(1) (data brokers) or 1(3) (listed sensitive data) is at the high security level if it has more than 100 authorized users or holds information about 100,000 persons or more (Second Schedule). Its controller, and its processor except for regs. 2 and 15(a) (reg. 19), must then apply regs. 1 to 20, including a risk assessment and penetration tests at least every 18 months. A 1(3) database within a First Schedule item 2 exception is at the basic level.",
+        "non_negotiables": [
+          "Count as authorized users everyone with access to the data, the database systems or the means of access, including IT and system staff (reg. 1).",
+          "Run a data security risk assessment and penetration tests at least once every 18 months and fix the faults found (reg. 5(c)-(d))."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: also apply these controls to an item 1(3) database with 100,000 or more people and ten or fewer authorized users, because the Regulations do not say expressly whether the item 2 exceptions limit the Second Schedule.",
+          "balanced": "Apply these controls when a Second Schedule test is met and no First Schedule item 2 exception applies, as the engine does."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "il.data-security-regs.2017#second-schedule"
+          ],
+          "balanced": [
+            "il.data-security-regs.2017#second-schedule",
+            "il.data-security-regs.2017#first-schedule-2"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "il.data-security-regs.2017",
+          "anchor_ids": [
+            "reg-1",
+            "first-schedule-1",
+            "first-schedule-2",
+            "second-schedule",
+            "reg-5-c-d",
+            "reg-8-9",
+            "reg-10",
+            "reg-11-c-d",
+            "reg-13-b"
+          ],
+          "relation": "mandates",
+          "ref": "Reg. 1 (authorized user), First Schedule, item 1, First Schedule, item 2, Second Schedule, Reg. 5(c)-(d), Regs. 8-9, Reg. 10, Reg. 11(c)-(d), Reg. 13(b)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "priv.il.access-permissions",
+            "control": "Grant access only as each role requires, keep an up-to-date list of roles, permissions and authorized users, and identify users by a physical means under their exclusive control where possible (regs. 8 and 9(b)).",
+            "waivable": false,
+            "roles": [
+              "security",
+              "engineer"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Valid authorizations list and identification configuration"
+            ]
+          },
+          {
+            "control_id": "priv.il.access-monitoring",
+            "control": "Log every access attempt to the database systems automatically, alert when logging is disabled or changed, review the logs routinely and keep them for at least 24 months (reg. 10).",
+            "waivable": false,
+            "roles": [
+              "security",
+              "engineer"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Access log configuration, retention settings and review reports"
+            ]
+          },
+          {
+            "control_id": "priv.il.system-separation",
+            "control": "Separate the database systems that give access to data from other computer systems as far as reasonably possible (reg. 13(b), which applies at every security level).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Network segmentation design and firewall rules"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "priv.il.risk-assessment-pentest",
+            "control": "Conduct a data security risk assessment and penetration tests of the database systems at least once every 18 months, discuss the results and fix the faults found (reg. 5(c)-(d)).",
+            "waivable": false,
+            "roles": [
+              "security",
+              "auditor"
+            ],
+            "effort": "high",
+            "evidence": [
+              "Risk assessment and penetration test reports with remediation records"
+            ]
+          },
+          {
+            "control_id": "priv.il.incident-handling",
+            "control": "Discuss security incidents at least quarterly, and report a severe security incident, which at this level includes any unauthorized use of data, to the Registrar immediately (reg. 11(c)-(d)).",
+            "waivable": false,
+            "roles": [
+              "security",
+              "dpo"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Quarterly incident review minutes and incident reports"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Monetary sanctions under the PPL Third Schedule: from NIS 1,000-2,000 for individually managed and basic-level databases up to NIS 320,000 (327,560 indexed) for a high-level failure",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record, split from priv.il-sensitive-minimization: the high security level of the Data Security Regulations (more than 100 authorized users or 100,000 persons or more, for item 1(1) and 1(3) databases), with the First Schedule item 2 exceptions."
+      },
+      "lifecycle": {
+        "volatility": "medium",
+        "last_verified": "2026-12-18",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-06-16"
+      },
+      "uuid": "47fb1ecc-7f3e-5e63-aaf5-41577d821f74",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "priv.il-purpose-limitation": {
+      "id": "priv.il-purpose-limitation",
+      "schema_version": "0.1",
+      "domain": "privacy",
+      "title": "Use personal data only for the purpose it was given and the database's lawful purpose, with notice at collection (Israel)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "IL"
+        ],
+        "required_nexus": [
+          "any"
+        ],
+        "actor_roles": [
+          "controller",
+          "processor"
+        ],
+        "conditions": {
+          "all_of": [
+            "personal_data_collection"
+          ],
+          "none_of": [
+            "strictly_anonymized_dataset"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Israel's Protection of Privacy Law, using or passing on information about a person's private affairs other than for the purpose for which it was given infringes privacy (s.2(9)) and is prohibited without informed consent, express or implied (ss.1 and 3), unless a defense in s.18 applies. Information in a database may be processed only for the database's lawful purpose (s.8(b)), and a request for data must give the notice in s.11. These duties apply whatever the number of users.",
+        "non_negotiables": [
+          "Do not use or pass on personal data for a purpose other than the one it was given for, or outside the database's lawful purpose, without informed consent or a defense under s.18.",
+          "When requesting data for a database, give the s.11 notice: legal duty or voluntary and the consequences of refusing, the purpose, the controller's name and contact details, the recipients and their purposes, and the rights under ss.13-14."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: obtain explicit, purpose-specific consent, in Hebrew or English, before any new use, and require DPO approval for secondary use. The law itself accepts informed consent, express or implied (s.3).",
+          "balanced": "Tag each field with its purpose at ingestion, block uses outside the stated purposes and the database's lawful purpose, and record the consent (s.3) or s.18 defense relied on for any new use."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "il.ppl.1981#sec-2-9"
+          ],
+          "balanced": [
+            "il.ppl.1981#sec-2-9",
+            "il.ppl.1981#sec-8-b"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "il.ppl.1981",
+          "anchor_ids": [
+            "sec-2-9",
+            "sec-8-b",
+            "sec-11"
+          ],
+          "relation": "mandates",
+          "ref": "Sec. 2(9), Sec. 8(b), Sec. 11"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "priv.il.purpose-tagging",
+            "control": "Tag each personal data field with the purpose it was collected for, and block queries, exports and model-training jobs outside the stated purposes and the database's lawful purpose.",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "tiers": {
+              "startup": "Add purpose_scope metadata columns with role-based read policies.",
+              "growth": "Enforce purpose-binding checks in data pipelines and access brokers.",
+              "enterprise": "Attribute-based access control that enforces purposes, with audit trails."
+            },
+            "evidence": [
+              "Schema purpose tags and access policy configuration"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "priv.il.secondary-use-review",
+            "control": "Review every proposed new use of existing personal data against s.2(9) and s.8(b), and record the consent or s.18 defense relied on.",
+            "waivable": false,
+            "roles": [
+              "dpo",
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Secondary-use review log"
             ]
           }
         ],
         "legal_contractual": [
           {
             "control_id": "priv.il.purpose-notice",
-            "control": "Provide clear pre-collection notice specifying exact processing purposes, mandatory vs. voluntary fields, and recipient categories.",
+            "control": "Give the s.11 notice when requesting data: legal duty or voluntary and the consequences of refusing, the purpose, the controller's name and contact details (s.11(2a)), the recipients and their purposes, and the access and correction rights (ss.13-14).",
             "waivable": false,
             "roles": [
               "counsel",
@@ -1256,39 +2321,34 @@
             ],
             "effort": "low",
             "tiers": {
-              "startup": "Updated privacy notice aligned with Amendment 13 disclosure duties.",
-              "growth": "Localized Hebrew/English just-in-time notices on all sensitive collection flows.",
-              "enterprise": "Versioned consent and notice ledger tied to user records."
+              "startup": "Privacy notice updated for the Amendment No. 13 notice items.",
+              "growth": "Hebrew and English just-in-time notices on every collection flow.",
+              "enterprise": "Versioned notice ledger tied to user records."
             },
             "evidence": [
-              "Published Amendment 13 compliant privacy notice"
+              "Published s.11 notice with the Amendment No. 13 items"
             ]
           }
         ]
       },
-      "relationships": {
-        "enables": [
-          "priv.data-minimization"
-        ]
-      },
       "risk_profile": {
         "severity": "high",
-        "statutory_penalty_ceiling": "Expanded Privacy Protection Authority (PPA) administrative fines under Amendment No. 13",
+        "statutory_penalty_ceiling": "s.8(b): NIS 4 per data subject (NIS 8 for data of special sensitivity), at least NIS 200,000, index-linked; wilful s.2(9) infringement: up to 5 years' imprisonment (s.5)",
         "enforcement_priority": "active_enforcement"
       },
       "provenance": {
         "ai_assisted": true,
-        "changelog_summary": "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+        "changelog_summary": "New record, split from priv.il-sensitive-minimization: purpose limitation (s.2(9), s.8(b)) and notice (s.11, as amended by Amendment No. 13), which apply to every database whatever the number of users."
       },
       "lifecycle": {
         "volatility": "medium",
-        "last_verified": "2026-12-15",
+        "last_verified": "2026-12-18",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-06-13"
+        "next_review_due": "2027-06-16"
       },
-      "uuid": "5f5fbf3d-5738-5ae7-bdab-7b38d6d30ef5",
+      "uuid": "2d391e18-8f83-5881-a721-21f7224599f6",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
@@ -1303,7 +2363,7 @@
       "schema_version": "0.1",
       "principles_in_tension": [
         "priv.data-minimization",
-        "ai.bias-monitoring"
+        "ai.special-category-bias-detection"
       ],
       "when_triggers": {
         "all_of": [
@@ -1315,32 +2375,44 @@
         {
           "source_id": "eu.gdpr.2016",
           "anchor_ids": [
-            "art-9"
+            "art-5-1-c",
+            "art-9",
+            "art-9-2-g"
           ],
           "relation": "mandates",
-          "ref": "Art. 9"
+          "ref": "Art. 5(1)(c), Art. 9, Art. 9(2)(g)"
         },
         {
           "source_id": "eu.ai-act.2024",
           "anchor_ids": [
-            "art-10-5"
+            "art-4a-1",
+            "art-4a-2"
           ],
           "relation": "carveout",
-          "ref": "Art. 10(5)"
+          "ref": "Art. 4a(1), Art. 4a(2)"
+        },
+        {
+          "source_id": "eu.ai-act-amendment.2026",
+          "anchor_ids": [
+            "recitals-art-4a"
+          ],
+          "relation": "interprets",
+          "ref": "Recitals on Article 4a"
         }
       ],
-      "tension": "GDPR Art. 5(1)(c) and Art. 9 restrict collecting and processing special-category personal data, whereas EU AI Act Art. 10(5) permits strictly necessary processing of special-category data to detect and correct bias in high-risk AI systems.",
+      "tension": "GDPR Art. 5(1)(c) limits personal data to what is necessary, and Art. 9(1) prohibits processing special categories unless an Art. 9(2) exception applies. EU AI Act Art. 4a lets AI providers and deployers process special categories where strictly necessary to detect and correct bias, under conditions (a) to (f).",
       "precedence_logic": [
-        "Cross-domain conservative floor: when an organization sets privacy appetite to conservative, hold special-category ingestion pending counsel and DPO sign-off.",
-        "Lex specialis: EU AI Act Art. 10(5) creates a narrow statutory carveout for high-risk AI bias detection and correction within the EEA.",
-        "Strict necessity and proportionality: special-category data may only be used when synthetic, anonymized, or proxy data cannot effectively detect or correct bias."
+        "Cumulative application, not displacement: Art. 4a applies in addition to the GDPR, and amended AI Act Art. 2(7) leaves the GDPR unaffected, without prejudice to Arts 4a and 59.",
+        "The recitals of Regulation (EU) 2026/1744 present Art. 4a as the Union-law basis relevant to GDPR Art. 9(2)(g); data minimisation, storage limitation and the other GDPR principles still apply.",
+        "Scope is the EU: the AI Act is not part of the EEA Agreement. Providers of high-risk systems rely on Art. 4a(1); deployers of high-risk systems and providers and deployers of other systems and models rely on Art. 4a(2).",
+        "Open LGRC policy, not a legal rule: under a conservative appetite, test on synthetic or anonymised data and hold real special-category data until counsel and the DPO approve."
       ],
       "evaluation_strategy": "first_match",
       "resolution_paths": [
         {
           "path_id": "conservative-synthetic-only-hold",
           "priority": 1,
-          "condition": "Effective conflict risk appetite is conservative (including cross-domain privacy=conservative override), requiring legal hold and escalation before any special-category bias testing.",
+          "condition": "Open LGRC policy path: the effective appetite of the conflict is conservative (a conservative privacy appetite is enough), so real special-category data waits for counsel and DPO approval before any bias testing.",
           "when_triggers": {
             "all_of": [
               "special_category_data",
@@ -1358,31 +2430,31 @@
           "prevailing_principles": [
             "priv.data-minimization"
           ],
-          "recommended_approach": "Place special-category bias testing on conditional hold, run synthetic/anonymized fairness evaluations immediately, and escalate to Privacy Counsel & DPO before authorizing any Art. 10(5) carveout.",
+          "recommended_approach": "Hold the use of real special-category data for bias testing, run fairness evaluations on synthetic or anonymised data now, and escalate to privacy counsel and the DPO before relying on Art. 4a.",
           "required_safeguards": [
             {
               "safeguard_id": "conflict.bias.counsel-hold-gate",
-              "safeguard": "Block production or staging ingestion of special-category data for bias testing until written DPO + AI Governance Counsel approval.",
+              "safeguard": "Block production or staging ingestion of special-category data for bias testing until the DPO and AI governance counsel approve in writing.",
               "evidence": [
-                "Written DPO and Counsel approval ticket"
+                "Written DPO and counsel approval ticket"
               ]
             },
             {
               "safeguard_id": "conflict.bias.synthetic-baseline",
-              "safeguard": "Execute and archive synthetic benchmark fairness report prior to escalation.",
+              "safeguard": "Run and archive a fairness report on synthetic or anonymised data before escalating.",
               "evidence": [
                 "Synthetic fairness evaluation report"
               ]
             }
           ],
-          "residual_risk": "Delayed bias mitigation if synthetic proxies fail to capture real-world demographic skew.",
+          "residual_risk": "Bias mitigation is delayed if synthetic data do not capture real-world demographic skew.",
           "decision_record_template": "ADR-CONSERVATIVE-BIAS-HOLD",
-          "fallback_if_unmet": "Maintain permanent block on special-category bias data and document residual fairness limitation."
+          "fallback_if_unmet": "Keep real special-category data out of bias testing and document the remaining fairness limitation."
         },
         {
-          "path_id": "eea-high-risk-art10-5-carveout",
+          "path_id": "eu-high-risk-provider-art4a-1",
           "priority": 2,
-          "condition": "High-risk AI system in EEA requiring special-category bias testing where synthetic/anonymized data is proven insufficient and effective conflict risk appetite is balanced or pragmatic.",
+          "condition": "Provider of a high-risk AI system in the EU that needs special-category data to detect and correct bias (Art. 4a(1)), under a balanced or pragmatic appetite. Paths cannot tell providers from deployers; a high-risk deployer relies on Art. 4a(2) under the same conditions.",
           "when_triggers": {
             "all_of": [
               "special_category_data",
@@ -1393,49 +2465,120 @@
             "high"
           ],
           "applies_to_jurisdictions": [
-            "EEA"
+            "EU"
           ],
           "risk_appetite_match": [
             "balanced",
             "pragmatic"
           ],
-          "resolution_mode": "synthesized_carveout",
+          "resolution_mode": "concurrent_bounded_compliance",
           "requires_jurisdiction_ringfencing": true,
           "prevailing_principles": [
-            "ai.bias-monitoring"
+            "priv.data-minimization",
+            "ai.special-category-bias-detection"
           ],
-          "recommended_approach": "Invoke EU AI Act Art. 10(5) carveout inside an isolated ephemeral enclave restricted to EEA high-risk AI bias testing, with documented strict-necessity proof and immediate deletion post-testing.",
+          "recommended_approach": "Apply the GDPR and Art. 4a together: document why other data cannot do the job, process the special-category data only in an environment closed to other parties, and delete it once the bias is corrected or the retention period ends.",
           "required_safeguards": [
             {
-              "safeguard_id": "conflict.bias.strict-necessity-memo",
-              "safeguard": "Document empirical failure of synthetic and anonymized bias testing before ingesting special-category data.",
+              "safeguard_id": "conflict.bias.gdpr-basis-record",
+              "safeguard": "Record the GDPR basis in the record of processing activities: Art. 4a as the Union-law basis relevant to Art. 9(2)(g), with the purpose, the minimised data set and the retention period.",
               "evidence": [
-                "Signed Art. 10(5) necessity memo"
+                "Record of processing activities entry for the bias-testing processing"
+              ]
+            },
+            {
+              "safeguard_id": "conflict.bias.strict-necessity-memo",
+              "safeguard": "Document why synthetic or anonymised data could not detect or correct the bias before using special-category data (Art. 4a(1)(a) and (f)).",
+              "evidence": [
+                "Signed Art. 4a strict-necessity record"
               ]
             },
             {
               "safeguard_id": "conflict.bias.ephemeral-wipe",
-              "safeguard": "Enforce zero-egress enclave processing with automated deletion immediately after bias correction.",
+              "safeguard": "Process only in an environment other parties cannot access, and delete the data once the bias is corrected or the retention period ends, whichever comes first (Art. 4a(1)(d)-(e)).",
               "evidence": [
-                "Automated wipe verification log"
+                "Automated deletion log"
               ]
             }
           ],
-          "residual_risk": "Regulatory scrutiny from national DPAs if strict necessity or immediate deletion cannot be proven.",
-          "decision_record_template": "ADR-EU-AI-ACT-ART10-5-CARVEOUT",
-          "fallback_if_unmet": "Block special-category ingestion and restrict bias evaluation to synthetic/anonymized benchmarks."
+          "residual_risk": "Supervisory authorities may question the strict necessity or the deletion evidence.",
+          "decision_record_template": "ADR-EU-AI-ACT-ART4A-1",
+          "fallback_if_unmet": "Do not process special-category data; limit bias evaluation to synthetic or anonymised data."
+        },
+        {
+          "path_id": "eu-other-systems-art4a-2",
+          "priority": 3,
+          "condition": "Provider or deployer in the EU of an AI system or model that is not high-risk (Art. 4a(2)), where the biases are likely to affect health and safety or fundamental rights or to lead to prohibited discrimination, under a balanced or pragmatic appetite.",
+          "when_triggers": {
+            "all_of": [
+              "special_category_data",
+              "bias_testing"
+            ]
+          },
+          "ai_risk_tiers": [
+            "limited",
+            "minimal",
+            "gpai"
+          ],
+          "applies_to_jurisdictions": [
+            "EU"
+          ],
+          "risk_appetite_match": [
+            "balanced",
+            "pragmatic"
+          ],
+          "resolution_mode": "concurrent_bounded_compliance",
+          "requires_jurisdiction_ringfencing": true,
+          "prevailing_principles": [
+            "priv.data-minimization",
+            "ai.special-category-bias-detection"
+          ],
+          "recommended_approach": "Rely on Art. 4a(2) only where the bias risk meets Art. 4a(2)(a), and apply every Art. 4a(1) safeguard together with the GDPR. Art. 4a(2) creates no duty to run bias detection.",
+          "required_safeguards": [
+            {
+              "safeguard_id": "conflict.bias.art4a-2-risk-test",
+              "safeguard": "Document that the biases are likely to affect health and safety or fundamental rights or to lead to discrimination prohibited under Union law (Art. 4a(2)(a)).",
+              "evidence": [
+                "Bias risk assessment"
+              ]
+            },
+            {
+              "safeguard_id": "conflict.bias.gdpr-basis-record",
+              "safeguard": "Record the GDPR basis in the record of processing activities: Art. 4a as the Union-law basis relevant to Art. 9(2)(g), with the purpose, the minimised data set and the retention period.",
+              "evidence": [
+                "Record of processing activities entry for the bias-testing processing"
+              ]
+            },
+            {
+              "safeguard_id": "conflict.bias.strict-necessity-memo",
+              "safeguard": "Document why synthetic or anonymised data could not detect or correct the bias before using special-category data (Art. 4a(1)(a) and (f)).",
+              "evidence": [
+                "Signed Art. 4a strict-necessity record"
+              ]
+            },
+            {
+              "safeguard_id": "conflict.bias.ephemeral-wipe",
+              "safeguard": "Process only in an environment other parties cannot access, and delete the data once the bias is corrected or the retention period ends, whichever comes first (Art. 4a(1)(d)-(e)).",
+              "evidence": [
+                "Automated deletion log"
+              ]
+            }
+          ],
+          "residual_risk": "The Art. 4a(2)(a) risk test may be contested when the biases are minor.",
+          "decision_record_template": "ADR-EU-AI-ACT-ART4A-2",
+          "fallback_if_unmet": "Do not process special-category data; limit bias evaluation to synthetic or anonymised data."
         }
       ],
-      "escalation_trigger": "Any proposed use of special-category personal data for AI bias testing outside EEA high-risk scope, or any deployment under conservative privacy risk appetite.",
+      "escalation_trigger": "Any proposed use of special-category data for AI bias testing when the AI risk tier is unknown, and any such use under a conservative privacy or AI governance appetite.",
       "lifecycle": {
         "volatility": "high",
-        "last_verified": "2026-12-15",
+        "last_verified": "2026-12-18",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-03-15"
+        "next_review_due": "2027-03-18"
       },
-      "uuid": "0375a4ba-a3cc-5fe4-bfd9-878b1a810cdb",
+      "uuid": "a034ff0b-92f0-5483-9f60-582944143df3",
       "_compiled": {
         "ttl_status": "fresh"
       }
@@ -1460,9 +2603,11 @@
     {
       "id": "eval.saas-llm-eu-il",
       "matched_principles": [
-        "ai.bias-monitoring",
+        "ai.special-category-bias-detection",
         "priv.data-minimization",
-        "priv.il-sensitive-minimization"
+        "priv.il-dpo-appointment",
+        "priv.il-high-security-level",
+        "priv.il-purpose-limitation"
       ],
       "unknown_threshold_principles": {},
       "unknown_nexus_principles": {},
@@ -1480,20 +2625,21 @@
     {
       "id": "eval.unknown-threshold-and-sanctions",
       "matched_principles": [
-        "ai.bias-monitoring",
         "ets.sanctions-50pct-screening",
-        "priv.data-minimization"
+        "priv.data-minimization",
+        "priv.il-purpose-limitation"
       ],
       "unknown_threshold_principles": {
-        "priv.il-sensitive-minimization": [
-          "authorized_users_count"
+        "priv.il-high-security-level": [
+          "authorized_users_count",
+          "records_count"
         ]
       },
       "unknown_nexus_principles": {},
       "matched_conflicts": [],
       "matched_resolution_modes": [],
       "waived_controls": [],
-      "escalation_required": false
+      "escalation_required": true
     }
   ]
 }

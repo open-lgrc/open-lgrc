@@ -88,7 +88,7 @@ The test suite checks every date from 1900-01-01 to 2999-12-31 against the vendo
   Nothing depends on the clock: `metadata.last-modified` is the graph's `reference_date` at
   `T00:00:00Z`. The file is written as bytes, without platform newline translation.
 - `metadata.version` is the reference date, a `+` and the first 12 hex digits of the SHA-256 of
-  the catalog's content, so it reads `2026-12-15+` and 12 hex digits for the committed graph. Two
+  the catalog's content, so it reads `2026-12-18+` and 12 hex digits for the committed graph. Two
   exports with the same reference date but different content therefore have different versions.
 - The metadata property `graph-digest` is the SHA-256 of the graph file, the same value that
   `lgrc evaluate` reports as `graph_digest`. An evaluation result and a catalog with the same
@@ -360,7 +360,7 @@ safeguard ids in `exclude-controls`.
 | The engine's escalation rules | three `item` parts of the statement with `class: escalation-rule` |
 | `escalation_trigger` | the last `item` part of the statement, with `class: escalation-trigger` |
 | `precedence_logic` | `guidance` part, as a numbered list in order |
-| `grounded_in` | `rel: reference` links with the text `<relation>: <ref>`, for example `carveout: Art. 10(5)` |
+| `grounded_in` | `rel: reference` links with the text `<relation>: <ref>`, for example `carveout: Art. 4a(1), Art. 4a(2)` |
 | `lifecycle` | properties `last-verified`, `next-review-due` and `volatility` |
 | Review status on the reference date (`_compiled.ttl_status`) | property `review-status` |
 | Resolution path | `resolution-path` part with `class` set to the `resolution_mode` and `title` set to the `path_id`, in the order the engine tries paths (ascending priority, then position) |
@@ -434,7 +434,7 @@ the rest into prose, and leaves out the following:
 
 ## Example
 
-An excerpt of `lgrc export oscal-catalog` run on the committed graph (reference date 2026-12-15),
+An excerpt of `lgrc export oscal-catalog` run on the committed graph (reference date 2026-12-18),
 shortened by leaving out properties, parts and child controls. The values shown are unchanged, and
 the test suite checks that they still match the export. The first object is a principle control
 with one of its counsel controls; the second is the back-matter resource that the principle's first
@@ -444,12 +444,12 @@ link points to.
 {
   "id": "priv.data-minimization",
   "class": "principle",
-  "title": "Collect and retain only strictly necessary personal data",
+  "title": "Keep personal data adequate, relevant and limited to what is necessary for its purposes",
   "props": [
     {
       "name": "principle-uuid",
       "ns": "urn:open-lgrc:ns:oscal",
-      "value": "959df310-fe30-5278-88c7-233d33eb00de"
+      "value": "11843559-3d60-5d88-8215-0b01488dae91"
     },
     {
       "name": "consensus",
@@ -476,26 +476,26 @@ link points to.
     {
       "href": "#98e39bec-1315-549f-8f33-318523d8109c",
       "rel": "reference",
-      "text": "mandates: Art. 5(1)(b), Art. 5(1)(c)"
+      "text": "mandates: Art. 5(1)(b), Art. 5(1)(c), Art. 5(1)(e)"
     }
   ],
   "parts": [
     {
       "id": "priv.data-minimization_smt",
       "name": "statement",
-      "prose": "Personal data collected, processed, or retained must be adequate, relevant, and strictly limited to what is necessary for the explicit, documented purpose.",
+      "prose": "Personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed (GDPR and UK GDPR Art. 5(1)(c)), collected for specified, explicit and legitimate purposes (Art. 5(1)(b)), and kept in identifiable form no longer than those purposes require (Art. 5(1)(e)). The controller is accountable for compliance (Art. 5(2)).",
       "parts": [
         {
           "id": "priv.data-minimization_smt.1",
           "name": "item",
           "class": "non-negotiable",
-          "prose": "Every ingested personal data field must map to a documented lawful purpose before production ingestion."
+          "prose": "Every ingested personal data field must map to a documented purpose before production ingestion."
         },
         {
           "id": "priv.data-minimization_smt.2",
           "name": "item",
           "class": "non-negotiable",
-          "prose": "Retention TTLs must be enforced automatically rather than relying on manual deletion."
+          "prose": "Set a retention period per purpose and enforce it automatically rather than by manual deletion."
         }
       ]
     }

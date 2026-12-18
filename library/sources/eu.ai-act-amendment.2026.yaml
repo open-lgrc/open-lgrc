@@ -1,0 +1,37 @@
+id: "eu.ai-act-amendment.2026"
+schema_version: "0.1"
+type: "legislation"
+authority_level: "binding"
+issuer: "European Parliament and Council of the European Union"
+jurisdiction: "EU"
+title: "Regulation (EU) 2026/1744 of 8 July 2026 amending Regulation (EU) 2024/1689 (Digital Omnibus on AI)"
+canonical_url: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng"
+canonical_uri_scheme: "ELI"
+languages:
+  - code: "en"
+    is_authoritative: true
+    url: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng"
+    note: "All 24 EU official languages published in the Official Journal are equally authentic."
+effective_from: "2026-07-27"
+phased_dates:
+  - date: "2026-07-08"
+    milestone: "Date of the Regulation of the European Parliament and of the Council"
+  - date: "2026-07-24"
+    milestone: "Published in the Official Journal, OJ L 2026/1744"
+  - date: "2026-07-27"
+    milestone: "Enters into force. It amends the AI Act: it inserts Art. 4a, deletes Art. 10(5) and sets new application dates in Arts 111 and 113"
+anchors:
+  - anchor_id: "recitals-art-4a"
+    ref: "Recitals on Article 4a"
+    summary: "The recitals present Article 4a of the AI Act as the Union-law basis relevant to GDPR Art. 9(2)(g) (substantial public interest) for processing special categories of personal data to detect and correct bias, and point to 2026-08-02 as the date from which it applies."
+status: "in_force"
+watch_feed:
+  feed_type: "manual"
+  url: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng"
+  check_cadence_days: 90
+  last_checked: "2026-12-18"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-18"
+  method: "ai_assisted_draft"

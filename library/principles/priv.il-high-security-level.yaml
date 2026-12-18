@@ -1,0 +1,113 @@
+id: "priv.il-high-security-level"
+schema_version: "0.1"
+domain: "privacy"
+title: "Apply the high security level to large data-broker and sensitive-data databases (Israel)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["IL"]
+  required_nexus: ["any"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection"]
+    none_of: ["strictly_anonymized_dataset"]
+  any_of_groups:
+    - all_of: ["data_brokerage"]
+      thresholds:
+        - metric: "authorized_users_count"
+          op: "gt"
+          value: 100
+    - all_of: ["data_brokerage"]
+      thresholds:
+        - metric: "records_count"
+          op: "gte"
+          value: 100000
+    - all_of: ["il_sensitive_data_types"]
+      none_of: ["il_staff_data_business_use_only"]
+      thresholds:
+        - metric: "authorized_users_count"
+          op: "gt"
+          value: 100
+    - all_of: ["il_sensitive_data_types"]
+      none_of: ["il_staff_data_business_use_only"]
+      thresholds:
+        - metric: "records_count"
+          op: "gte"
+          value: 100000
+        - metric: "authorized_users_count"
+          op: "gt"
+          value: 10
+
+rule:
+  deontic: "obligation"
+  summary: "Under Israel's Protection of Privacy Regulations (Data Security), 5777-2017, a database under First Schedule item 1(1) (data brokers) or 1(3) (listed sensitive data) is at the high security level if it has more than 100 authorized users or holds information about 100,000 persons or more (Second Schedule). Its controller, and its processor except for regs. 2 and 15(a) (reg. 19), must then apply regs. 1 to 20, including a risk assessment and penetration tests at least every 18 months. A 1(3) database within a First Schedule item 2 exception is at the basic level."
+  non_negotiables:
+    - "Count as authorized users everyone with access to the data, the database systems or the means of access, including IT and system staff (reg. 1)."
+    - "Run a data security risk assessment and penetration tests at least once every 18 months and fix the faults found (reg. 5(c)-(d))."
+  interpretations:
+    conservative: "Open LGRC policy choice: also apply these controls to an item 1(3) database with 100,000 or more people and ten or fewer authorized users, because the Regulations do not say expressly whether the item 2 exceptions limit the Second Schedule."
+    balanced: "Apply these controls when a Second Schedule test is met and no First Schedule item 2 exception applies, as the engine does."
+  interpretations_grounding:
+    conservative: ["il.data-security-regs.2017#second-schedule"]
+    balanced: ["il.data-security-regs.2017#second-schedule", "il.data-security-regs.2017#first-schedule-2"]
+
+grounded_in:
+  - source_id: "il.data-security-regs.2017"
+    anchor_ids: ["reg-1", "first-schedule-1", "first-schedule-2", "second-schedule", "reg-5-c-d", "reg-8-9", "reg-10", "reg-11-c-d", "reg-13-b"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "priv.il.access-permissions"
+      control: "Grant access only as each role requires, keep an up-to-date list of roles, permissions and authorized users, and identify users by a physical means under their exclusive control where possible (regs. 8 and 9(b))."
+      waivable: false
+      roles: ["security", "engineer"]
+      effort: "medium"
+      evidence:
+        - "Valid authorizations list and identification configuration"
+    - control_id: "priv.il.access-monitoring"
+      control: "Log every access attempt to the database systems automatically, alert when logging is disabled or changed, review the logs routinely and keep them for at least 24 months (reg. 10)."
+      waivable: false
+      roles: ["security", "engineer"]
+      effort: "medium"
+      evidence:
+        - "Access log configuration, retention settings and review reports"
+    - control_id: "priv.il.system-separation"
+      control: "Separate the database systems that give access to data from other computer systems as far as reasonably possible (reg. 13(b), which applies at every security level)."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      evidence:
+        - "Network segmentation design and firewall rules"
+  organizational:
+    - control_id: "priv.il.risk-assessment-pentest"
+      control: "Conduct a data security risk assessment and penetration tests of the database systems at least once every 18 months, discuss the results and fix the faults found (reg. 5(c)-(d))."
+      waivable: false
+      roles: ["security", "auditor"]
+      effort: "high"
+      evidence:
+        - "Risk assessment and penetration test reports with remediation records"
+    - control_id: "priv.il.incident-handling"
+      control: "Discuss security incidents at least quarterly, and report a severe security incident, which at this level includes any unauthorized use of data, to the Registrar immediately (reg. 11(c)-(d))."
+      waivable: false
+      roles: ["security", "dpo"]
+      effort: "low"
+      evidence:
+        - "Quarterly incident review minutes and incident reports"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Monetary sanctions under the PPL Third Schedule: from NIS 1,000-2,000 for individually managed and basic-level databases up to NIS 320,000 (327,560 indexed) for a high-level failure"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record, split from priv.il-sensitive-minimization: the high security level of the Data Security Regulations (more than 100 authorized users or 100,000 persons or more, for item 1(1) and 1(3) databases), with the First Schedule item 2 exceptions."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

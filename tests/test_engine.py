@@ -71,14 +71,15 @@ def test_conservative_privacy_appetite_holds_and_escalates(graph, overlay):
     assert "conflict.bias.counsel-hold-gate" in result["required_controls"]
 
 
-def test_balanced_appetite_selects_the_art_10_5_carveout(graph, overlay):
+def test_balanced_appetite_selects_the_art_4a_1_path(graph, overlay):
     balanced_org = json.loads(json.dumps(overlay))
     balanced_org["domain_overrides"]["privacy"] = "balanced"
     ctx = hr_context()
     ctx["domain_overrides"] = {"privacy": "balanced", "ai-governance": "balanced"}
     result = evaluate(graph, ctx, overlay=balanced_org, system_id="hr-screening-ai", default_as_of=REF_DATE)
-    assert result["matched_conflicts"][0]["selected_paths"] == ["eea-high-risk-art10-5-carveout"]
-    assert result["matched_resolution_modes"] == ["synthesized_carveout"]
+    assert result["matched_conflicts"][0]["selected_paths"] == ["eu-high-risk-provider-art4a-1"]
+    assert result["matched_resolution_modes"] == ["concurrent_bounded_compliance"]
+    assert result["escalation_required"] is False
 
 
 def test_context_cannot_loosen_the_organizations_declared_appetite(graph, overlay):
@@ -188,12 +189,14 @@ def test_late_evaluation_warns_about_overdue_reviews(graph, overlay):
     ctx = hr_context()
     ctx["as_of_date"] = "2027-06-01"
     result = evaluate(graph, ctx, overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
-    assert any("ai.bias-monitoring" in w and "review was due" in w for w in result["review_warnings"])
+    assert any("ai.special-category-bias-detection" in w and "review was due" in w for w in result["review_warnings"])
 
 
 def test_every_matched_principle_carries_its_review_status(graph, overlay):
     result = evaluate(graph, hr_context(), overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
-    assert set(result["principle_review"]) == set(result["matched_principles"])
+    upcoming = {u["principle_id"] for u in result["upcoming_principles"]}
+    assert upcoming == {"ai.high-risk-bias-examination"}
+    assert set(result["principle_review"]) == set(result["matched_principles"]) | upcoming
     assert all(r["verified"] is False and r["review_method"] is None for r in result["principle_review"].values())
 
 
@@ -225,12 +228,14 @@ def test_missing_metric_surfaces_as_unknown_not_as_no_obligation(graph):
     ctx = read_yaml(ROOT / "evals/eval.unknown-threshold-and-sanctions.yaml")["system_context"]
     result = evaluate(graph, ctx, default_as_of=REF_DATE)
     assert result["unknown_threshold_principles"] == [
-        {"principle_id": "priv.il-sensitive-minimization", "missing_metrics": ["authorized_users_count"]}
+        {"principle_id": "priv.il-high-security-level", "missing_metrics": ["authorized_users_count", "records_count"]}
     ]
+    # Purpose limitation and notice apply whatever the number of users; only the security level waits for the counts.
+    assert "priv.il-purpose-limitation" in result["matched_principles"]
 
 
 def test_answers_carry_citations(graph, overlay):
     result = evaluate(graph, hr_context(), overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
     cited = {(c["principle_id"], c["source_id"]) for c in result["citations"]}
-    assert ("ai.bias-monitoring", "eu.ai-act.2024") in cited
+    assert ("ai.special-category-bias-detection", "eu.ai-act.2024") in cited
     assert all(c["url"].startswith("https://") for c in result["citations"])

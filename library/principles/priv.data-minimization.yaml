@@ -1,8 +1,8 @@
 id: "priv.data-minimization"
 schema_version: "0.1"
 domain: "privacy"
-title: "Collect and retain only strictly necessary personal data"
-version: "0.1.0"
+title: "Keep personal data adequate, relevant and limited to what is necessary for its purposes"
+version: "0.2.0"
 status: "active"
 maturity: "beta"
 consensus: "settled"
@@ -17,24 +17,24 @@ applicability:
 
 rule:
   deontic: "obligation"
-  summary: "Personal data collected, processed, or retained must be adequate, relevant, and strictly limited to what is necessary for the explicit, documented purpose."
+  summary: "Personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed (GDPR and UK GDPR Art. 5(1)(c)), collected for specified, explicit and legitimate purposes (Art. 5(1)(b)), and kept in identifiable form no longer than those purposes require (Art. 5(1)(e)). The controller is accountable for compliance (Art. 5(2))."
   non_negotiables:
-    - "Every ingested personal data field must map to a documented lawful purpose before production ingestion."
-    - "Retention TTLs must be enforced automatically rather than relying on manual deletion."
+    - "Every ingested personal data field must map to a documented purpose before production ingestion."
+    - "Set a retention period per purpose and enforce it automatically rather than by manual deletion."
   interpretations:
     conservative: "Block ingestion of any unmapped or free-text field until Data Protection Officer sign-off and automated PII scrubbing are active."
     balanced: "Allowlist structured fields per documented purpose, scrub logs at ingestion, and enforce automated retention TTLs."
-    pragmatic: "Permitted only for low-sensitivity telemetry with 30-day rolling TTL and documented DPO review scheduled within 14 days."
+    pragmatic: "Open LGRC policy default, not a legal reading: low-sensitivity telemetry may run on a 30-day rolling TTL with a documented DPO review within 14 days. No statute or regulator sets these figures."
 
 grounded_in:
   - source_id: "eu.gdpr.2016"
-    anchor_ids: ["art-5-1-b", "art-5-1-c"]
+    anchor_ids: ["art-5-1-b", "art-5-1-c", "art-5-1-e"]
     relation: "mandates"
   - source_id: "uk.uk-gdpr.2018"
-    anchor_ids: ["art-5-1-b", "art-5-1-c"]
+    anchor_ids: ["art-5-1-b", "art-5-1-c", "art-5-1-e"]
     relation: "mandates"
-  - source_id: "nist.privacy.1.0"
-    anchor_ids: ["ct-dm-p1"]
+  - source_id: "nist.privacy.1.1"
+    anchor_ids: ["ct-dm-p", "ct-dm-p9"]
     relation: "implements"
 
 counsel:
@@ -52,7 +52,7 @@ counsel:
         - "API schema allowlist definitions in Git"
         - "Automated ingestion scrubber unit tests"
     - control_id: "priv.min.retention-ttl"
-      control: "Configure automated TTL expiration policies on primary databases, data warehouses, and backups."
+      control: "Configure automated TTL expiration policies on primary databases, data warehouses, and backups, so that data are kept no longer than their purpose requires (storage limitation)."
       waivable: true
       roles: ["engineer", "dpo"]
       effort: "medium"
@@ -95,14 +95,14 @@ policy_checks:
 
 risk_profile:
   severity: "high"
-  statutory_penalty_ceiling: "Up to EUR 20M / GBP 17.5M or 4% of global annual turnover (GDPR / UK GDPR Art. 83(5))"
+  statutory_penalty_ceiling: "Up to EUR 20M / GBP 17.5M or 4% of total worldwide annual turnover, whichever is higher (GDPR / UK GDPR Art. 83(5))"
   enforcement_priority: "active_enforcement"
 
 provenance:
   ai_assisted: true
-  changelog_summary: "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+  changelog_summary: "Corrected the Art. 5(1)(c) test (necessary, not strictly necessary); added storage limitation (Art. 5(1)(e)) for the EU and UK; mapped NIST Privacy Framework 1.1 CT.DM-P and CT.DM-P9; labelled the pragmatic figures as an Open LGRC policy default."
 
 lifecycle:
   volatility: "low"
-  last_verified: "2026-12-15"
+  last_verified: "2026-12-18"
   maintainers: ["@royazr"]

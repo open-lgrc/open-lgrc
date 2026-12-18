@@ -1,0 +1,78 @@
+id: "ai.high-risk-bias-examination"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Examine the data sets of high-risk AI systems for bias and mitigate it"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["EU"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider"]
+  ai_risk_tiers: ["high"]
+  conditions:
+    all_of: ["high_risk_ai_deployment"]
+    any_of: ["model_training", "bias_testing"]
+
+rule:
+  deontic: "obligation"
+  summary: "Providers of high-risk AI systems must subject the training, validation and testing data sets of those systems to data governance that includes examining possible biases and taking appropriate measures to detect, prevent and mitigate them (EU AI Act Art. 10(2)(f)-(g)). The duty applies from 2 December 2027 to Annex III systems and from 2 August 2028 to Annex I systems; the engine uses the Annex III date. Deployers are not bound by Art. 10."
+  non_negotiables:
+    - "Document the bias examination of each training, validation and testing data set and the measures taken against the biases found."
+    - "Use special categories of personal data for this only under the Art. 4a(1) conditions (see ai.special-category-bias-detection)."
+  interpretations:
+    conservative: "Open LGRC policy choice: run the bias examination and mitigation on every high-risk model release now, before the duty applies, and keep the records with the technical documentation."
+    balanced: "Plan and pilot the examination now so that it is in place by 2 December 2027 for Annex III systems or 2 August 2028 for Annex I systems."
+  interpretations_grounding:
+    conservative: ["eu.ai-act.2024#art-10-2-f-g"]
+    balanced: ["eu.ai-act.2024#art-10-2-f-g"]
+
+grounded_in:
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-10-2-f-g"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.bias.dataset-examination"
+      control: "Examine training, validation and testing data sets for possible biases with documented fairness metrics per affected group, before each release and whenever a data set changes."
+      waivable: false
+      roles: ["engineer", "auditor"]
+      effort: "medium"
+      tiers:
+        startup: "Run an open-source fairness evaluation suite (e.g., Fairlearn) on each data set before release."
+        growth: "Add automated data-set bias checks to the ML pipeline with documented thresholds."
+        enterprise: "Continuous bias monitoring across data-set versions with release gates and audit trails."
+      evidence:
+        - "Data-set bias examination report per release"
+    - control_id: "ai.bias.mitigation-measures"
+      control: "Apply and document measures that detect, prevent and mitigate the biases found, and re-test the data sets and the model after mitigation."
+      waivable: false
+      roles: ["engineer", "pm"]
+      effort: "medium"
+      evidence:
+        - "Bias mitigation log with before-and-after test results"
+  organizational:
+    - control_id: "ai.bias.examination-record"
+      control: "Keep the bias examination and mitigation records with the system's technical documentation for the conformity assessment."
+      waivable: false
+      roles: ["pm", "counsel"]
+      effort: "low"
+      evidence:
+        - "Technical documentation section on data governance and bias"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to EUR 15M or 3% of global annual turnover for high-risk AI obligations (EU AI Act Art. 99(4))"
+  enforcement_priority: "emerging"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record, split from ai.bias-monitoring: the Art. 10(2)(f)-(g) bias-examination duty of high-risk AI providers, which applies from 2027-12-02 (Annex III) and 2028-08-02 (Annex I) after Regulation (EU) 2026/1744."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

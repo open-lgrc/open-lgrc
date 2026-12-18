@@ -1,15 +1,15 @@
 id: "ets.sanctions-50pct-screening"
 schema_version: "0.1"
 domain: "ethics-trade-sanctions"
-title: "Block onboarding and transactions with entities owned >=50% by sanctioned persons"
-version: "0.1.0"
+title: "Do not deal with entities owned 50% or more by blocked persons, and report blocked or rejected dealings to OFAC"
+version: "0.2.0"
 status: "active"
 maturity: "beta"
 consensus: "settled"
 
 applicability:
   jurisdictions: ["US"]
-  required_nexus: ["corporate_establishment", "customer_markets", "compute_regions"]
+  required_nexus: ["corporate_establishment"]
   actor_roles: ["exporter", "vendor_supplier", "controller"]
   conditions:
     all_of: ["counterparty_onboarding"]
@@ -20,48 +20,66 @@ applicability:
 
 rule:
   deontic: "prohibition"
-  summary: "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons."
+  summary: "U.S. persons generally may not deal, directly or indirectly, with an entity owned 50 percent or more, individually or in the aggregate, by one or more blocked persons, unless the dealing is exempt or authorized by an OFAC general or specific license. The test is ownership, not control. Blocked property and rejected transactions must be reported to OFAC within 10 business days. Non-U.S. persons can be liable for causing a violation."
   non_negotiables:
-    - "Aggregate direct and indirect beneficial ownership across all blocked persons before activating tenant provisioning or payment rails."
-    - "Freeze blocked counterparty onboarding immediately and route potential matches to Trade & Sanctions Counsel for OFAC reporting review."
+    - "Aggregate direct and indirect ownership across all blocked persons before activating tenant provisioning or payment rails."
+    - "Block or reject the dealing, route the match to sanctions counsel, and report blocked property (31 CFR 501.603) or the rejected transaction (31 CFR 501.604) to OFAC within 10 business days."
+  interpretations:
+    conservative: "Screen every counterparty with aggregate ownership tracing wherever the organization has any U.S. connection, such as U.S. compute or cloud providers, U.S.-dollar payments, U.S.-person staff or U.S. suppliers: each can expose a non-U.S. company to liability for causing a violation."
+    balanced: "Apply the rule to U.S.-established entities. For non-U.S. entities, screen dealings that involve U.S. persons, U.S. compute, the U.S. financial system, or a Cuba, Iran or North Korea program that reaches foreign entities owned or controlled by U.S. persons."
+  escalate_when_applicable: true
 
 grounded_in:
+  - source_id: "us.ofac-regulations.31cfr"
+    anchor_ids: ["program-411", "sec-501-603", "sec-501-604"]
+    relation: "mandates"
+  - source_id: "us.ofac-regulations.31cfr"
+    anchor_ids: ["sec-505-401"]
+    relation: "mandates"
   - source_id: "us.ofac-50pct.2014"
     anchor_ids: ["rule-50-percent"]
-    relation: "mandates"
+    relation: "interprets"
 
 counsel:
   technological:
     - control_id: "ets.ofac.beneficial-ownership-gate"
-      control: "Enforce automated UBO (Ultimate Beneficial Owner) aggregation and SDN screening gate at tenant provisioning and billing checkout."
+      control: "Enforce automated beneficial-ownership aggregation and SDN screening at tenant provisioning and billing checkout, and block when blocked persons together own 50 percent or more."
       waivable: false
       roles: ["engineer", "security"]
       effort: "medium"
       tiers:
-        startup: "Integrate KYB/OFAC screening API blocking automated signup when aggregate SDN ownership >= 50%."
-        growth: "Automated daily delta re-screening of active customer UBO trees with webhook tenant suspension."
-        enterprise: "Multi-list graph UBO resolution engine covering OFAC SDN, EU Consolidated, and UK OFSI lists with immutable audit ledger."
+        startup: "Integrate a KYB and OFAC screening API that blocks automated signup when aggregate SDN ownership is 50% or more."
+        growth: "Automated daily re-screening of active customers' ownership trees with webhook tenant suspension."
+        enterprise: "Multi-list ownership graph covering the OFAC SDN List and the EU and UK consolidated lists, with each regime's own threshold and an immutable audit ledger."
       evidence:
         - "KYB/OFAC screening gate configuration and block logs"
   organizational:
     - control_id: "ets.ofac.counsel-escalation-sop"
-      control: "Hold potential >=50% UBO hits in quarantine and escalate within 24 hours to Sanctions Counsel for blocking/reporting determination."
+      control: "Hold potential matches of 50 percent or more and escalate them to sanctions counsel within 24 hours (an Open LGRC policy default) for the blocking and reporting decision."
       waivable: false
       roles: ["counsel", "auditor"]
       effort: "low"
       evidence:
-        - "Sanctions hit disposition and OFAC escalation log"
+        - "Sanctions hit disposition and escalation log"
+  legal_contractual:
+    - control_id: "ets.ofac.ofac-reporting"
+      control: "Report blocked property (31 CFR 501.603) and rejected transactions (31 CFR 501.604) to OFAC within 10 business days."
+      waivable: false
+      roles: ["counsel"]
+      effort: "low"
+      evidence:
+        - "OFAC blocked-property and rejected-transaction reports with filing dates"
 
 risk_profile:
   severity: "critical"
-  statutory_penalty_ceiling: "Strict-liability civil penalties per violation under IEEPA (50 U.S.C. 1705) plus criminal liability for willful violations"
+  statutory_penalty_ceiling: "IEEPA: civil, the greater of $377,700 or twice the transaction value per violation (31 CFR 505.401(a)(2)); criminal, up to $1,000,000 and/or 20 years (50 U.S.C. 1705(c))"
   enforcement_priority: "active_enforcement"
 
 provenance:
   ai_assisted: true
-  changelog_summary: "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+  changelog_summary: "Grounded in the binding OFAC regulations (31 CFR chapter V) with the 2014 guidance as interpretation; corrected the summary, penalties and nexus (U.S. establishment only); added OFAC reporting; escalates whenever it applies."
 
 lifecycle:
   volatility: "low"
-  last_verified: "2026-12-15"
+  last_verified: "2026-12-18"
   maintainers: ["@royazr"]

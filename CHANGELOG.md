@@ -29,6 +29,12 @@ All notable changes to the specification, the library and the reference implemen
 - Removed content hashes and CSS selectors that could not be reproduced ([ADR 5](docs/adr/0005-content-hashes-must-be-reproducible.md)).
 - The United Kingdom is coded `GB` throughout, as ISO 3166-1 requires.
 - New golden eval: a German controller that gives no nexus data gets data minimization as undetermined, not as absent.
+- Corrected the seed library against primary sources checked on 2026-12-18 (AI-assisted; no qualified review yet). It now has 10 sources, 7 principles, 1 conflict, 1 example overlay and 3 golden evals, all evaluated as of 2026-12-18.
+- EU AI Act: recorded its amendment by Regulation (EU) 2026/1744, now a source of its own, and scoped the Act to the EU, not the EEA. Article 10(5) was deleted, so `ai.bias-monitoring` is replaced by `ai.special-category-bias-detection` (the Article 4a permission, in force since 2026-07-27) and `ai.high-risk-bias-examination` (the Article 10(2)(f)-(g) duty, which applies from 2027-12-02 to Annex III systems and from 2028-08-02 to Annex I systems). The privacy conflict now applies the GDPR and Article 4a together, with paths for Article 4a(1) and 4a(2).
+- Israel: corrected the Knesset record, the Amendment No. 13 citation and the commencement dates, and added the Data Security Regulations 5777-2017. `priv.il-sensitive-minimization` is replaced by three principles: purpose limitation and notice, which apply whatever the number of users; the high security level (more than 100 authorized users or 100,000 persons or more); and the duty to appoint a data protection officer under s.17B1(a).
+- GDPR, UK GDPR and NIST: data minimization uses the statutory test ("limited to what is necessary") and adds storage limitation; the UK GDPR records the Data (Use and Access) Act 2025 amendments and starts on 2020-12-31; NIST Privacy Framework 1.0 is superseded by 1.1, cited for CT.DM-P and CT.DM-P9.
+- OFAC: the 2014 50 percent guidance is persuasive guidance, and the screening principle is now grounded in the binding 31 CFR chapter V regulations, with corrected penalties, a U.S.-establishment nexus, OFAC reporting duties and escalation whenever it applies.
+- Taxonomy: new triggers for the Israeli rules, and `copyleft_distribution` in place of the `copyleft_distribution_users` metric; corrected metric descriptions; `eu_mau` moved to the commercial domain. Figures and consent rules without a statutory source are labelled as Open LGRC policy choices.
 
 ### Reference implementation
 

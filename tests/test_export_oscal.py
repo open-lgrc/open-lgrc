@@ -587,15 +587,15 @@ def test_the_engine_escalates_exactly_when_an_exported_escalation_rule_holds(gra
 
 def test_applicability_part_describes_what_the_engine_evaluates(graph):
     changed = copy.deepcopy(graph)
-    changed["principles"]["ai.bias-monitoring"]["applicability"]["sectors"] = ["health"]
+    changed["principles"]["ai.special-category-bias-detection"]["applicability"]["sectors"] = ["health"]
     document = oscal.build_catalog(changed)
 
-    (part,) = child_parts(controls_by_class(document, "principle")["ai.bias-monitoring"], "applicability")
+    (part,) = child_parts(controls_by_class(document, "principle")["ai.special-category-bias-detection"], "applicability")
     conditions, after = part["prose"].split("It applies when all of these hold:\n\n")[1].split("\n\n", 1)
     assert conditions.splitlines()[-2:] == [
         oscal.IN_FORCE_RULE,
-        "  - mandates eu.ai-act.2024, relevant when a matched code falls under EEA: status in_force, start date 2026-08-02 "
-        "(source effective from 2024-08-01; Art. 10(5) from 2026-08-02)",
+        "  - mandates eu.ai-act.2024, relevant when a matched code falls under EU: status amended, start date 2026-07-27 "
+        "(source effective from 2024-08-01; Art. 4a(1) from 2026-07-27; Art. 4a(2) from 2026-07-27)",
     ]
     assert "(`unknown_nexus_principles`), not inapplicable" in conditions
     assert "Sectors" not in conditions  # informational, not a condition
@@ -612,7 +612,7 @@ def test_applicability_part_describes_what_the_engine_evaluates(graph):
     # Every grounding is listed. Which of them the engine checks depends on the codes that match.
     (part,) = child_parts(controls_by_class(document, "principle")["priv.data-minimization"], "applicability")
     listed = [line.split(",")[0].removeprefix("  - ") for line in part["prose"].splitlines() if line.startswith("  - ")]
-    assert listed == ["mandates eu.gdpr.2016", "implements nist.privacy.1.0", "mandates uk.uk-gdpr.2018"]
+    assert listed == ["mandates eu.gdpr.2016", "implements nist.privacy.1.1", "mandates uk.uk-gdpr.2018"]
 
 
 def test_only_mandating_groundings_keep_a_principle_in_effect(graph):
@@ -621,7 +621,7 @@ def test_only_mandating_groundings_keep_a_principle_in_effect(graph):
     changed = copy.deepcopy(graph)
     for source_id in ("eu.gdpr.2016", "uk.uk-gdpr.2018"):
         changed["sources"][source_id]["status"] = "repealed"
-    assert changed["sources"]["nist.privacy.1.0"]["status"] == "in_force"
+    assert changed["sources"]["nist.privacy.1.1"]["status"] == "current"  # the voluntary framework is still current
     assert "priv.data-minimization" not in evaluate(Graph.from_compiled(changed), context, default_as_of=REF_DATE)["matched_principles"]
 
 
@@ -629,17 +629,17 @@ def test_the_engine_ignores_sectors_and_honors_provision_effective_dates(graph):
     """The two applicability claims the export makes beyond the conditions themselves."""
     context = saas_context(**BALANCED)
     base = evaluate(Graph.from_compiled(graph), context, default_as_of=REF_DATE)
-    assert "ai.bias-monitoring" in base["matched_principles"]
+    assert "ai.special-category-bias-detection" in base["matched_principles"]
 
     with_sectors = copy.deepcopy(graph)
-    with_sectors["principles"]["ai.bias-monitoring"]["applicability"]["sectors"] = ["no_such_sector"]
+    with_sectors["principles"]["ai.special-category-bias-detection"]["applicability"]["sectors"] = ["no_such_sector"]
     assert evaluate(Graph.from_compiled(with_sectors), context, default_as_of=REF_DATE)["matched_principles"] == base["matched_principles"]
 
-    # ai.bias-monitoring is grounded in Art. 10(5) of the AI Act, effective from 2026-08-02.
-    before = evaluate(Graph.from_compiled(graph), {**context, "as_of_date": "2026-08-01"})
-    on_the_day = evaluate(Graph.from_compiled(graph), {**context, "as_of_date": "2026-08-02"})
-    assert "ai.bias-monitoring" not in before["matched_principles"]
-    assert "ai.bias-monitoring" in on_the_day["matched_principles"]
+    # ai.special-category-bias-detection is grounded in Art. 4a of the AI Act, effective from 2026-07-27.
+    before = evaluate(Graph.from_compiled(graph), {**context, "as_of_date": "2026-07-26"})
+    on_the_day = evaluate(Graph.from_compiled(graph), {**context, "as_of_date": "2026-07-27"})
+    assert "ai.special-category-bias-detection" not in before["matched_principles"]
+    assert "ai.special-category-bias-detection" in on_the_day["matched_principles"]
 
 
 def test_source_remarks_give_the_effective_date_of_each_provision(document, graph):
@@ -655,20 +655,21 @@ def test_source_remarks_give_the_effective_date_of_each_provision(document, grap
 def test_resolution_paths_and_safeguards_follow_the_order_the_engine_tries_paths(graph):
     changed = copy.deepcopy(graph)
     conflict = changed["conflicts"][CONFLICT_ID]
-    first, second = conflict["resolution_paths"]
+    first, second, *others = conflict["resolution_paths"]
     shared = copy.deepcopy(first["required_safeguards"][0])
     second["required_safeguards"].append(shared)
     first["priority"], second["priority"] = second["priority"], first["priority"]
-    # Let both paths match, so the engine reports the order in which it selects them.
+    # Let every path match, so the engine reports the order in which it selects them.
     conflict["evaluation_strategy"] = "all_matching"
     for path in conflict["resolution_paths"]:
         path["risk_appetite_match"] = list(APPETITES)
+        path.pop("ai_risk_tiers", None)
 
     control = controls_by_class(oscal.build_catalog(changed), "conflict")[CONFLICT_ID]
     exported_order = [part["title"] for part in child_parts(control, "resolution-path")]
-    assert exported_order == [second["path_id"], first["path_id"]]
+    assert exported_order == [second["path_id"], first["path_id"], *(path["path_id"] for path in others)]
     safeguard = next(c for c in control["controls"] if c["id"] == shared["safeguard_id"])
-    assert prop_values(safeguard, "resolution-path") == exported_order
+    assert prop_values(safeguard, "resolution-path") == [second["path_id"], first["path_id"]]
 
     result = evaluate(Graph.from_compiled(changed), saas_context(), default_as_of=REF_DATE)
     assert result["matched_conflicts"][0]["selected_paths"] == exported_order
@@ -677,18 +678,23 @@ def test_resolution_paths_and_safeguards_follow_the_order_the_engine_tries_paths
 def test_a_path_without_priority_is_exported_with_the_priority_the_engine_uses(graph, validator):
     changed = copy.deepcopy(graph)
     paths = changed["conflicts"][CONFLICT_ID]["resolution_paths"]
-    del paths[0]["priority"]  # position 0: the engine ranks it as 1000, after the path with priority 2
+    del paths[0]["priority"]  # position 0: the engine ranks it as 1000, after the paths with priorities 2 and 3
     document = oscal.build_catalog(changed)
     assert schema_errors(validator, document) == []
     parts = child_parts(controls_by_class(document, "conflict")[CONFLICT_ID], "resolution-path")
-    assert [(p["title"], prop_values(p, "priority")) for p in parts] == [(paths[1]["path_id"], ["2"]), (paths[0]["path_id"], ["1000"])]
+    assert [(p["title"], prop_values(p, "priority")) for p in parts] == [
+        (paths[1]["path_id"], ["2"]),
+        (paths[2]["path_id"], ["3"]),
+        (paths[0]["path_id"], ["1000"]),
+    ]
 
 
 def _three_paths(graph: dict[str, Any], priorities: tuple[int | None, ...]) -> dict[str, Any]:
-    """The conflict with a third path copied from the second, the given priorities (None: no priority),
-    and every path matching the SaaS context, so that the engine selects all of them in its order."""
+    """The conflict's first two paths and a third path copied from the second, the given priorities (None: no
+    priority), and every path matching the SaaS context, so that the engine selects all of them in its order."""
     changed = copy.deepcopy(graph)
     conflict = changed["conflicts"][CONFLICT_ID]
+    del conflict["resolution_paths"][2:]
     third = copy.deepcopy(conflict["resolution_paths"][1])
     third["path_id"] = "third-path"
     for safeguard in third["required_safeguards"]:
@@ -1454,7 +1460,7 @@ def test_identifiers_that_are_not_oscal_tokens_are_prefixed(graph, validator):
 
 def test_duplicate_identifiers_are_refused(graph):
     changed = copy.deepcopy(graph)
-    _first_counsel_item(changed)["control_id"] = "ai.bias-monitoring"
+    _first_counsel_item(changed)["control_id"] = "ai.special-category-bias-detection"
     with pytest.raises(oscal.OscalExportError, match="more than once"):
         oscal.build_catalog(changed)
 
@@ -1470,12 +1476,12 @@ def test_build_refuses_what_export_refuses(workspace):
     """A safeguard defined twice, and a control id that reuses a principle id, fail `lgrc build` as well."""
     conflict_path = workspace / "library" / "conflicts" / f"{CONFLICT_ID}.yaml"
     conflict = read_yaml(conflict_path)
-    first, second = conflict["resolution_paths"]
+    first, second = conflict["resolution_paths"][:2]
     second["required_safeguards"].append({**first["required_safeguards"][0], "safeguard": "A different definition of the same safeguard."})
     write_yaml(conflict_path, conflict)
     principle_path = workspace / "library" / "principles" / "priv.data-minimization.yaml"
     principle = read_yaml(principle_path)
-    principle["counsel"]["technological"][0]["control_id"] = "ai.bias-monitoring"
+    principle["counsel"]["technological"][0]["control_id"] = "ai.special-category-bias-detection"
     write_yaml(principle_path, principle)
     errors = compile_errors(workspace)
     assert any("is defined differently in another resolution path" in e for e in errors), errors
@@ -1494,7 +1500,7 @@ def test_principles_the_engine_skips_carry_an_oscal_status(graph, validator, sta
     assert all(prop_values(child, "status", ns=None) == [oscal_status] for child in control["controls"])
     (applicability,) = child_parts(control, "applicability")
     assert f"The engine skips this principle while its status is `{status}`." in applicability["prose"]
-    active = controls_by_class(document, "principle")["ai.bias-monitoring"]
+    active = controls_by_class(document, "principle")["ai.special-category-bias-detection"]
     assert prop_values(active, "status", ns=None) == []
 
 
@@ -1513,12 +1519,12 @@ WHITESPACE = sorted(set(regex.findall(rf"[{_ECMA_SPACE}]", "".join(map(chr, rang
 @pytest.mark.parametrize("space", WHITESPACE, ids=lambda c: f"U+{ord(c):04X}")
 def test_single_line_values_never_start_or_end_with_white_space(graph, validator, space):
     changed = copy.deepcopy(graph)
-    principle = changed["principles"]["ai.bias-monitoring"]
+    principle = changed["principles"]["ai.special-category-bias-detection"]
     principle["risk_profile"]["statutory_penalty_ceiling"] = f"{space}Up to{space}{space}EUR 15M{space}"
     principle["title"] = f"{space}Bias monitoring{space}"
     document = oscal.build_catalog(changed)
     assert schema_errors(validator, document) == []
-    control = controls_by_class(document, "principle")["ai.bias-monitoring"]
+    control = controls_by_class(document, "principle")["ai.special-category-bias-detection"]
     assert prop_values(control, "statutory-penalty-ceiling") == ["Up to EUR 15M"]
     assert control["title"] == "Bias monitoring"
 
@@ -1565,7 +1571,7 @@ def test_a_canonical_url_that_cannot_be_a_uri_is_refused(graph, url):
 @pytest.mark.parametrize("where", ["interpretation", "grounding"])
 def test_a_reference_to_a_provision_the_source_does_not_track_is_refused(graph, where):
     changed = copy.deepcopy(graph)
-    principle = changed["principles"]["ai.bias-monitoring"]
+    principle = changed["principles"]["ai.special-category-bias-detection"]
     if where == "interpretation":
         principle["rule"]["interpretations_grounding"] = {"conservative": ["eu.ai-act.2024#no-such-anchor"]}
     else:

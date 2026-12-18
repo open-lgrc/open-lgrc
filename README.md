@@ -10,7 +10,7 @@ Open LGRC writes legal obligations as versioned records that cite the official t
 
 - **Applicability you can evaluate.** Each principle states the jurisdictions, nexus (establishment, customer markets, compute regions), roles, activity triggers, numeric thresholds and AI risk tiers that make it apply. The engine evaluates them deterministically.
 - **"Unknown" is not "no".** A missing metric or missing nexus data makes a principle undetermined, and the result says what to supply. It is never silently dropped.
-- **Conflicts between obligations.** When two rules pull in opposite directions, for example GDPR data minimization and the bias-detection allowance in Article 10(5) of the EU AI Act, a conflict record gives prioritized resolution paths by jurisdiction and risk appetite. An unresolved conflict always goes to a person.
+- **Conflicts between obligations.** When two rules pull in opposite directions, for example GDPR data minimization and the bias-detection permission in Article 4a of the EU AI Act, a conflict record gives prioritized resolution paths by jurisdiction and risk appetite. An unresolved conflict always goes to a person.
 - **Grounded in official sources.** Every principle cites source cards down to the article, with effective dates, authoritative languages and a watch that detects changes in the official text.
 - **Exceptions that expire when the law changes.** Each principle's identity is a UUIDv5 computed from its normative content and the law it cites. An approved exception is pinned to that identity, so it stops applying when the rule or the law changes.
 - **Built for AI agents.** An MCP server exposes read-only evaluation and lookup tools. Every answer carries the graph digest, citations and review status.
@@ -30,7 +30,7 @@ lgrc check       # confirm the committed graph matches the sources
 pytest -q
 ```
 
-Evaluate a scenario. An HR-tech SaaS company established in Israel, with customers in Germany and Israel, wants to test its high-risk AI screening model for bias using special-category data:
+Evaluate a scenario. An HR-tech SaaS company established in Israel, with customers in Germany and Israel, wants to test its high-risk AI screening model for bias using special-category data. The scenario is dated 18 December 2026:
 
 ```bash
 lgrc evaluate --context evals/eval.saas-llm-eu-il.yaml \
@@ -41,7 +41,17 @@ An excerpt of the result:
 
 ```json
 {
-  "matched_principles": ["ai.bias-monitoring", "priv.data-minimization", "priv.il-sensitive-minimization"],
+  "evaluated_as_of_date": "2026-12-18",
+  "matched_principles": [
+    "ai.special-category-bias-detection",
+    "priv.data-minimization",
+    "priv.il-dpo-appointment",
+    "priv.il-high-security-level",
+    "priv.il-purpose-limitation"
+  ],
+  "upcoming_principles": [
+    {"principle_id": "ai.high-risk-bias-examination", "applies_from": "2027-12-02", "needs_more_information": false}
+  ],
   "matched_conflicts": [
     {
       "conflict_id": "conflict.priv-vs-ai-bias",
@@ -55,7 +65,7 @@ An excerpt of the result:
 }
 ```
 
-GDPR minimization and the AI Act's bias-detection allowance are in tension. The organization's privacy appetite is conservative, so the engine selects the path that starts with synthetic data and holds real special-category data until counsel approves, and it requires escalation to a person. The overlay's approved exception waives one waivable control for this system. The full result also lists the required controls, citations with URLs, the review status of each principle, and notices such as the unofficial translation of the Israeli law.
+Article 4a of the EU AI Act lets the company process special-category data to detect and correct bias if conditions (a) to (f) are met, and that permission is in tension with GDPR data minimization. The organization's privacy appetite is conservative, so the engine selects the path that tests on synthetic data first and holds real special-category data until counsel and the DPO approve, and it requires escalation to a person. The Article 10 duty to examine training data for bias does not apply yet: the engine lists it as upcoming, from 2 December 2027 for this Annex III system. Under Israeli law, purpose limitation applies, and so do the high security level (the database has 150 authorized users) and the duty to appoint a data protection officer. The overlay's approved exception waives one waivable control for this system. The full result also lists the required controls, citations with URLs, the review status of each principle, and notices such as the unofficial translations of the Israeli texts.
 
 ## How it works
 

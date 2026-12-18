@@ -97,7 +97,7 @@ def test_source_hash_must_be_sha256(workspace):
 
 
 def test_ungrounded_jurisdiction_claim_is_rejected(workspace):
-    path = workspace / "library/principles/ai.bias-monitoring.yaml"
+    path = workspace / "library/principles/ai.special-category-bias-detection.yaml"
     doc = read_yaml(path)
     doc["applicability"]["jurisdictions"].append("JP")
     write_yaml(path, doc)
@@ -115,7 +115,8 @@ def test_voluntary_global_standard_cannot_ground_a_specific_jurisdiction(workspa
 
 
 def test_active_principle_cannot_mandate_repealed_source(workspace):
-    path = workspace / "library/sources/us.ofac-50pct.2014.yaml"
+    # ets.sanctions-50pct-screening mandates the OFAC regulations (and only interprets the 2014 guidance).
+    path = workspace / "library/sources/us.ofac-regulations.31cfr.yaml"
     doc = read_yaml(path)
     doc["status"] = "repealed"
     write_yaml(path, doc)
@@ -131,7 +132,7 @@ def test_binding_source_needs_an_authoritative_language(workspace):
 
 
 def test_domain_and_id_prefix_must_agree(workspace):
-    path = workspace / "library/principles/ai.bias-monitoring.yaml"
+    path = workspace / "library/principles/ai.special-category-bias-detection.yaml"
     doc = read_yaml(path)
     doc["id"] = "ip.wrong-prefix"
     write_yaml(path, doc)
@@ -139,10 +140,11 @@ def test_domain_and_id_prefix_must_agree(workspace):
 
 
 def test_dependency_cycle_is_rejected(workspace):
-    path = workspace / "library/principles/priv.data-minimization.yaml"
-    doc = read_yaml(path)
-    doc["relationships"] = {"enables": ["priv.il-sensitive-minimization"]}
-    write_yaml(path, doc)
+    for principle_id, enabled in (("priv.data-minimization", "priv.il-purpose-limitation"), ("priv.il-purpose-limitation", "priv.data-minimization")):
+        path = workspace / f"library/principles/{principle_id}.yaml"
+        doc = read_yaml(path)
+        doc["relationships"] = {"enables": [enabled]}
+        write_yaml(path, doc)
     assert_fails_with(workspace, "Cyclic principle dependency")
 
 
@@ -269,7 +271,7 @@ def test_safeguard_cannot_have_two_definitions_in_one_conflict(workspace):
 
 
 def test_control_id_cannot_reuse_a_principle_id(workspace):
-    path = workspace / "library/principles/priv.il-sensitive-minimization.yaml"
+    path = workspace / "library/principles/priv.il-purpose-limitation.yaml"
     doc = read_yaml(path)
     doc["counsel"]["technological"][0]["control_id"] = "priv.data-minimization"
     write_yaml(path, doc)

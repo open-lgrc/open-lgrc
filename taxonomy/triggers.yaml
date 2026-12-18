@@ -60,3 +60,35 @@ triggers:
     description: "Onboarding, billing, payout, or technology provisioning to an external customer, beneficial owner, reseller, or supplier."
     synonyms: ["kyb_onboarding", "sanctions_screening", "export_provisioning"]
     positive_examples: ["Activating an enterprise SaaS tenant for a foreign corporate group"]
+  - id: "data_brokerage"
+    domain: "privacy"
+    description: "Holding a database whose main purpose is collecting personal data to transfer it to third parties as a regular business activity, including direct mailing services (a data broker; Israel's Data Security Regulations, First Schedule item 1(1))."
+    synonyms: ["data_broker", "list_brokerage", "direct_mailing_service"]
+    positive_examples: ["Compiling consumer contact lists to sell to marketers"]
+  - id: "il_sensitive_data_types"
+    domain: "privacy"
+    description: "The database holds a data type listed in Israel's Data Security Regulations, First Schedule item 1(3): intimate life, medical or mental condition, genetic, political or religious views, criminal records, telecommunication data, biometric, financial situation, or revealing consumption habits."
+    synonyms: ["il_item_1_3_data", "israeli_sensitive_database"]
+    positive_examples: ["An Israeli clinic's patient records"]
+  - id: "il_staff_data_business_use_only"
+    domain: "privacy"
+    description: "The item 1(3) data concern only the controller's own employees or suppliers, are used solely for business management, and are limited to medical, criminal-record, telecommunication, facial-photo and financial data (Israel's Data Security Regulations, First Schedule item 2(1))."
+    positive_examples: ["Employees' sick-leave certificates kept only for payroll"]
+    excludes: ["Customer, patient or job-candidate data"]
+  - id: "public_body"
+    domain: "privacy"
+    description: "The organization is a public body or processes personal data for one. Israel's Protection of Privacy Law, s.17B1(a)(1), covers public bodies other than security bodies, and their processors."
+    synonyms: ["public_authority", "government_body"]
+  - id: "large_scale_systematic_monitoring"
+    domain: "privacy"
+    description: "The organization's main activities involve regular and systematic monitoring of people on a significant scale (Israel's Protection of Privacy Law, s.17B1(a)(3))."
+    synonyms: ["systematic_monitoring_at_scale"]
+  - id: "large_scale_sensitive_data_processing"
+    domain: "privacy"
+    description: "The organization's main activity includes processing data of special sensitivity on a significant scale (Israel's Protection of Privacy Law, s.17B1(a)(4))."
+    synonyms: ["sensitive_data_core_activity"]
+  - id: "copyleft_distribution"
+    domain: "ip"
+    description: "Conveying a GPL-family program to others, or offering a modified AGPLv3 program to users who interact with it remotely over a network (AGPLv3 section 13). No user count applies."
+    synonyms: ["agpl_network_use", "gpl_conveying"]
+    positive_examples: ["Running a modified AGPLv3 service that customers use over the internet"]

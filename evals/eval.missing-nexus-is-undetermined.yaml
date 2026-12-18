@@ -4,7 +4,7 @@ title: "Missing establishment and market data leaves GDPR data minimization unde
 scenario_prompt: "An assistant is asked: 'We are a German company collecting customer emails for a newsletter. What applies?' It passes the country, the role and the activity, but no nexus details: where the company is established, which markets it serves, or where it computes."
 
 system_context:
-  as_of_date: "2026-12-15"
+  as_of_date: "2026-12-18"
   jurisdictions: ["DE"]
   actor_roles: ["controller"]
   triggers:

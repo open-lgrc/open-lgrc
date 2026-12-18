@@ -1,0 +1,77 @@
+id: "priv.il-dpo-appointment"
+schema_version: "0.1"
+domain: "privacy"
+title: "Appoint a data protection officer in the four groups of section 17B1(a) (Israel)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["IL"]
+  required_nexus: ["any"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection"]
+  any_of_groups:
+    - all_of: ["public_body"]
+    - all_of: ["data_brokerage"]
+      thresholds:
+        - metric: "records_count"
+          op: "gt"
+          value: 10000
+    - all_of: ["large_scale_systematic_monitoring"]
+    - all_of: ["large_scale_sensitive_data_processing"]
+
+rule:
+  deontic: "obligation"
+  summary: "Since 14 August 2025 (Amendment No. 13), s.17B1(a) of Israel's Protection of Privacy Law requires a data protection officer for: (1) public bodies, other than security bodies; (2) data brokers holding data on more than 10,000 people; (3) controllers or processors whose main activities involve regular, systematic monitoring on a significant scale; (4) those whose main activity includes processing data of special sensitivity on a significant scale. The officer's qualifications are in s.17B3."
+  non_negotiables:
+    - "Appoint the officer when any of the four groups applies; the number of authorized users does not decide it."
+    - "Appoint an officer who meets the qualifications in s.17B3."
+  interpretations:
+    conservative: "Open LGRC policy choice: treat any main activity that involves data of special sensitivity or systematic monitoring of people in Israel as significant scale, and appoint an officer."
+    balanced: "Assess significant scale case by case. A Privacy Protection Authority opinion of 14 July 2026, reported by a secondary source, sets no numeric threshold."
+  interpretations_grounding:
+    conservative: ["il.ppl.1981#sec-17b1"]
+    balanced: ["il.ppl.1981#sec-17b1"]
+
+grounded_in:
+  - source_id: "il.ppl.1981"
+    anchor_ids: ["sec-17b1"]
+    relation: "mandates"
+
+counsel:
+  organizational:
+    - control_id: "priv.il.dpo-appointment"
+      control: "Appoint a data protection officer who meets the qualifications in s.17B3 and record the appointment."
+      waivable: false
+      roles: ["dpo", "counsel"]
+      effort: "low"
+      tiers:
+        startup: "Appoint a qualified internal or external officer and publish the contact details in the privacy notice."
+        growth: "Adopt a written officer charter with an incident escalation path."
+        enterprise: "Run a dedicated privacy office with a database inventory and a sanctions risk register."
+      evidence:
+        - "Signed appointment letter"
+    - control_id: "priv.il.dpo-group-assessment"
+      control: "Assess and record which s.17B1(a) group applies, if any, including the significant-scale question for groups 3 and 4, and repeat the assessment when activities change."
+      waivable: false
+      roles: ["counsel", "dpo"]
+      effort: "low"
+      evidence:
+        - "Dated s.17B1(a) group assessment"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Failure to appoint, groups (a)(1)-(2) only: NIS 2 or 4 per data subject, at least NIS 20,000 or 40,000, index-linked (s.23KF in the PPA's English translation)"
+  enforcement_priority: "emerging"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record, split from priv.il-sensitive-minimization: the s.17B1(a) duty to appoint a data protection officer in four groups, in force since 2025-08-14, with no user-count trigger."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

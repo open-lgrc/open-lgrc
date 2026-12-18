@@ -82,7 +82,7 @@ A principle states one obligation, prohibition, permission or right (`rule.deont
 
 ## Conflicts (`_conflicts`)
 
-Some principles pull in opposite directions, for example data minimization under the GDPR and bias detection under Article 10(5) of the EU AI Act. A conflict record names the principles in tension, an optional trigger guard, the legal reasoning (`precedence_logic`), and ordered **resolution paths**. Each path has a priority, the jurisdictions and risk appetites it covers, a resolution mode (override, synthesized carve-out, geographic partition, conditional hold with escalation, concurrent bounded compliance), and the safeguards it requires.
+Some principles pull in opposite directions, for example data minimization under the GDPR and the bias-detection permission in Article 4a of the EU AI Act. A conflict record names the principles in tension, an optional trigger guard, the legal reasoning (`precedence_logic`), and ordered **resolution paths**. Each path has a priority, the jurisdictions and risk appetites it covers, a resolution mode (override, synthesized carve-out, geographic partition, conditional hold with escalation, concurrent bounded compliance), and the safeguards it requires.
 
 ## Overlays
 

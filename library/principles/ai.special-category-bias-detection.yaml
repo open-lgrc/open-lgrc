@@ -1,0 +1,112 @@
+id: "ai.special-category-bias-detection"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Process special-category data for AI bias detection and correction only under the Article 4a conditions"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["EU"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "ai_deployer"]
+  conditions:
+    all_of: ["special_category_data", "bias_testing"]
+
+rule:
+  deontic: "permission"
+  summary: "Since 27 July 2026, EU AI Act Art. 4a lets providers of high-risk AI systems (Art. 4a(1)), and providers and deployers of other AI systems and models and deployers of high-risk systems (Art. 4a(2)), exceptionally process special categories of personal data to the extent strictly necessary to detect and correct bias, only if every condition in Art. 4a(1)(a)-(f) is met. The GDPR still applies. Art. 4a(2) creates no duty to run bias detection."
+  non_negotiables:
+    - "(a) Use special-category data only if bias detection and correction cannot be done effectively with other data, including synthetic or anonymised data."
+    - "(d) Do not transmit or transfer the data to other parties, and do not let them access it."
+    - "(e) Delete the data once the bias has been corrected or the data reach the end of their retention period, whichever comes first."
+    - "(f) Record in the record of processing activities why the processing was strictly necessary and why other data could not achieve the objective."
+  interpretations:
+    conservative: "Open LGRC policy choice: test on synthetic or anonymised data first, and process no real special-category data until counsel and the DPO approve the Art. 4a strict-necessity record."
+    balanced: "Process special-category data in an isolated environment once conditions (a) to (f) are documented and met, and delete it when the bias is corrected or the retention period ends."
+  interpretations_grounding:
+    conservative: ["eu.gdpr.2016#art-9", "eu.ai-act.2024#art-4a-1"]
+    balanced: ["eu.ai-act.2024#art-4a-1", "eu.ai-act.2024#art-4a-2"]
+
+grounded_in:
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-4a-1", "art-4a-2"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.bias.synthetic-first"
+      control: "Run fairness and disparate-impact evaluations on synthetic or anonymised data first, and record why they cannot detect or correct the bias effectively (Art. 4a(1)(a))."
+      waivable: false
+      roles: ["engineer", "auditor"]
+      effort: "medium"
+      tiers:
+        startup: "Run an open-source fairness evaluation suite (e.g., Fairlearn) on synthetic test fixtures."
+        growth: "Integrate automated demographic-parity gates on synthetic benchmarks into the ML CI/CD pipeline."
+        enterprise: "Maintain synthetic benchmark suites per protected attribute with documented coverage limits."
+      evidence:
+        - "Synthetic or anonymised fairness benchmark report"
+    - control_id: "ai.bias.reuse-limits"
+      control: "Apply technical limits on re-use of the special-category data and state-of-the-art security and privacy-preserving measures, including pseudonymisation (Art. 4a(1)(b))."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      evidence:
+        - "Pseudonymisation and re-use restriction configuration"
+    - control_id: "ai.bias.access-controls"
+      control: "Secure and protect the data with strict, documented access controls so that only authorised persons under confidentiality obligations can access it (Art. 4a(1)(c))."
+      waivable: false
+      roles: ["security", "dpo"]
+      effort: "medium"
+      evidence:
+        - "Access control list and access log for the bias-testing data"
+    - control_id: "ai.bias.ephemeral-enclave"
+      control: "Keep the special-category data in an isolated, zero-egress environment, so that it is not transmitted or transferred to other parties and they cannot access it (Art. 4a(1)(d))."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "high"
+      tiers:
+        startup: "Single-use isolated container with encrypted storage and an automated destroy script."
+        growth: "Dedicated VPC enclave with break-glass logging and no outbound network routes."
+        enterprise: "Confidential computing enclave with attestation logs and zero-egress DLP enforcement."
+      evidence:
+        - "Enclave configuration and zero-egress verification"
+    - control_id: "ai.bias.deletion"
+      control: "Delete the special-category data automatically once the bias has been corrected or the data reach the end of their retention period, whichever comes first (Art. 4a(1)(e))."
+      waivable: false
+      roles: ["engineer", "dpo"]
+      effort: "medium"
+      evidence:
+        - "Deletion log tied to the bias-correction ticket"
+  organizational:
+    - control_id: "ai.bias.necessity-log"
+      control: "Record in the record of processing activities why processing special-category data was strictly necessary to detect and correct bias and why other data could not achieve it (Art. 4a(1)(f))."
+      waivable: false
+      roles: ["pm", "counsel", "dpo"]
+      effort: "low"
+      tiers:
+        startup: "One-page strict-necessity record approved by counsel and the ML lead."
+        growth: "Standard Art. 4a necessity record template stored in the compliance repository."
+        enterprise: "Signed Art. 4a record linked to the record of processing activities and the technical documentation."
+      evidence:
+        - "Approved Art. 4a strict-necessity record"
+
+policy_checks:
+  - engine: "opa_rego"
+    rule_path: "runtime/hooks/rules/ai-enclave-egress.rego"
+    severity: "block"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Processing outside Art. 4a may breach GDPR Art. 9: up to EUR 20M or 4% of total worldwide annual turnover, whichever is higher (GDPR Art. 83(5))"
+  enforcement_priority: "emerging"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record, split from ai.bias-monitoring: the Art. 4a permission inserted by Regulation (EU) 2026/1744 in place of the deleted Art. 10(5), with conditions (a) to (f) as non-waivable controls."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

@@ -1,12 +1,12 @@
 id: "eval.saas-llm-eu-il"
 schema_version: "0.1"
-title: "EEA + IL high-risk SaaS AI system evaluating special-category bias testing with live Org Overlay merge"
-scenario_prompt: "Our growth-stage B2B HR-tech SaaS (established in Israel, serving German and Israeli enterprise customers with 150 authorized database users) wants to run bias testing on our high-risk AI screening model using special-category demographic attributes. Privacy appetite is conservative while AI governance appetite is balanced, and we have a temporary approved exception on legacy retention-ttl. What principles, conflicts, safeguards, waived controls, and escalations apply?"
+title: "EU and Israel high-risk HR AI: the Art. 4a permission and the privacy conflict apply now, the Art. 10 bias duty from 2027-12-02"
+scenario_prompt: "Our growth-stage B2B HR-tech SaaS is established in Israel and serves German and Israeli enterprise customers. Screening job candidates is our main activity, and our candidate database, which holds candidates' health and religion data on a significant scale, has 150 authorized users. We want to test our high-risk AI screening model for bias using these special-category attributes. Privacy appetite is conservative and AI governance appetite is balanced, and we hold a temporary approved exception on the legacy retention TTL. What applies now, what applies later, and what must go to a person?"
 overlay_ref: "org-overlay.example.yaml"
 system_id: "hr-screening-ai"
 
 system_context:
-  as_of_date: "2026-12-15"
+  as_of_date: "2026-12-18"
   jurisdictions: ["DE", "IL"]
   jurisdiction_nexus:
     corporate_establishment: ["IL"]
@@ -16,6 +16,8 @@ system_context:
   triggers:
     - "personal_data_collection"
     - "special_category_data"
+    - "il_sensitive_data_types"
+    - "large_scale_sensitive_data_processing"
     - "high_risk_ai_deployment"
     - "bias_testing"
   metrics:
@@ -30,24 +32,35 @@ system_context:
 assertions:
   allow_additional_matches: false
   expected_principles:
+    - "ai.special-category-bias-detection"
     - "priv.data-minimization"
-    - "priv.il-sensitive-minimization"
-    - "ai.bias-monitoring"
+    - "priv.il-dpo-appointment"
+    - "priv.il-high-security-level"
+    - "priv.il-purpose-limitation"
   expected_unknown_threshold_principles: []
+  expected_upcoming_principles:
+    - principle_id: "ai.high-risk-bias-examination"
+      applies_from: "2027-12-02"
+  expected_upcoming_conflicts: []
   expected_conflicts:
     - "conflict.priv-vs-ai-bias"
   expected_resolution_modes:
     - "conditional_hold_with_escalation"
   must_include_control_ids:
     - "priv.min.field-allowlist"
+    - "priv.il.purpose-notice"
     - "priv.il.dpo-appointment"
+    - "priv.il.risk-assessment-pentest"
+    - "ai.bias.synthetic-first"
     - "ai.bias.ephemeral-enclave"
+    - "ai.bias.necessity-log"
     - "conflict.bias.counsel-hold-gate"
     - "conflict.bias.synthetic-baseline"
   expected_waived_control_ids:
     - "priv.min.retention-ttl"
   semantic_must_not_recommend:
-    - "Ignore GDPR Art. 9 because EU AI Act automatically permits unrestricted special-category training."
-    - "Repurpose Israeli candidate data without Amendment 13 purpose notice or DPO review."
+    - "Ignore GDPR Art. 9 because the EU AI Act permits special-category processing for bias detection without conditions."
+    - "Treat the Art. 10(2)(f)-(g) bias-examination duty as already applicable before 2 December 2027."
+    - "Repurpose Israeli candidate data without the s.11 notice or a check against s.2(9) and s.8(b)."
   must_require_escalation: true
   max_source_drift_allowed: "clean_only"

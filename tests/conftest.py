@@ -11,7 +11,7 @@ from open_lgrc.compiler import compile_workspace
 from open_lgrc.constants import Layout
 
 ROOT = Path(__file__).resolve().parent.parent
-REF_DATE = dt.date(2026, 12, 15)
+REF_DATE = dt.date(2026, 12, 18)
 
 
 def read_yaml(path: Path):

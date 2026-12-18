@@ -47,12 +47,12 @@ from open_lgrc.mcp_server import (
 GRAPH = ROOT / Layout.DIST_GRAPH
 OVERLAY = ROOT / "examples/overlays/org-overlay.example.yaml"
 EVAL = ROOT / "evals/eval.saas-llm-eu-il.yaml"
-PAIR = ["priv.data-minimization", "ai.bias-monitoring"]
+PAIR = ["priv.data-minimization", "ai.special-category-bias-detection"]
 ENVELOPE = {"tool", "package_version", "graph_digest", "graph_schema_version", "reference_date", "disclaimer", "content_license", "attribution"}
 # Python refuses to convert integer text longer than this (0: no limit, as before Python 3.10.7); so does the MCP SDK.
 INT_DIGIT_LIMIT = sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 0
-# The evaluation date on which ai.bias-monitoring is upcoming: its AI Act anchor (Article 10(5)) applies from 2026-08-02.
-BEFORE_ART_10_5 = "2026-06-01"
+# The evaluation date on which ai.special-category-bias-detection is upcoming: its AI Act anchors (Article 4a) apply from 2026-07-27.
+BEFORE_ART_4A = "2026-06-01"
 
 
 def schema(name: str) -> dict:
@@ -223,7 +223,12 @@ def test_vocabulary_lists_the_covered_jurisdictions_and_the_aliases(bare_tools):
     assert "DE-BY matches EU and EEA" in jurisdictions["matching"]
 
     def notices(code: str) -> list[str]:
-        context = {"as_of_date": "2026-12-15", "jurisdictions": [code], "actor_roles": ["controller"], "triggers": ["personal_data_collection"]}
+        context = {
+            "as_of_date": REF_DATE.isoformat(),
+            "jurisdictions": [code],
+            "actor_roles": ["controller"],
+            "triggers": ["personal_data_collection"],
+        }
         return bare_tools.evaluate_context(context)["evaluation"]["jurisdiction_notices"]
 
     # The list says what the engine says: no notice for a covered code or a subdivision of one, a notice for any other.
@@ -314,9 +319,9 @@ EVALUATION_CASES = {
         path.stem: (read_yaml(path)["system_context"], read_yaml(path).get("system_id"), "overlay_ref" in read_yaml(path))
         for path in sorted((ROOT / "evals").glob("*.yaml"))
     },
-    "upcoming principle and conflict": ({**hr_context(), "as_of_date": BEFORE_ART_10_5}, "hr-screening-ai", True),
-    "two upcoming principles": ({**hr_context(), "as_of_date": "2024-06-01"}, "hr-screening-ai", True),
-    "upcoming and undetermined": (_without_nexus({**hr_context(), "as_of_date": BEFORE_ART_10_5}), None, False),
+    "upcoming principle and conflict": ({**hr_context(), "as_of_date": BEFORE_ART_4A}, "hr-screening-ai", True),
+    "several upcoming principles": ({**hr_context(), "as_of_date": "2024-06-01"}, "hr-screening-ai", True),
+    "upcoming and undetermined": (_without_nexus({**hr_context(), "as_of_date": BEFORE_ART_4A}), None, False),
     "no as_of_date": ({key: value for key, value in hr_context().items() if key != "as_of_date"}, "hr-screening-ai", True),
     "aliases and a subdivision": ({**_without_nexus(hr_context()), "jurisdictions": ["UK", "EL", "DE-BY", "JP"]}, None, False),
 }
@@ -335,18 +340,19 @@ def test_the_evaluation_is_the_engine_output_unchanged_and_valid_against_the_res
 
 
 def test_upcoming_principles_and_conflicts_reach_the_agent_unchanged(tools, bare_tools):
-    evaluation = tools.evaluate_context({**hr_context(), "as_of_date": BEFORE_ART_10_5}, "hr-screening-ai")["evaluation"]
+    evaluation = tools.evaluate_context({**hr_context(), "as_of_date": BEFORE_ART_4A}, "hr-screening-ai")["evaluation"]
     assert evaluation["upcoming_principles"] == [
-        {"principle_id": "ai.bias-monitoring", "applies_from": "2026-08-02", "needs_more_information": False}
+        {"principle_id": "ai.high-risk-bias-examination", "applies_from": "2027-12-02", "needs_more_information": False},
+        {"principle_id": "ai.special-category-bias-detection", "applies_from": "2026-07-27", "needs_more_information": False},
     ]
-    assert evaluation["upcoming_conflicts"] == [{"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-08-02"}]
-    assert "ai.bias-monitoring" not in evaluation["matched_principles"]
+    assert evaluation["upcoming_conflicts"] == [{"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-07-27"}]
+    assert "ai.special-category-bias-detection" not in evaluation["matched_principles"]
     assert evaluation["needs_more_information"] is False
-    assert "ai.bias-monitoring" in evaluation["principle_review"]  # its review status comes with it
+    assert "ai.special-category-bias-detection" in evaluation["principle_review"]  # its review status comes with it
     # Without nexus data the upcoming principle carries its own needs_more_information; the top-level flag follows only
     # the principles undetermined on the evaluation date, and here there are none.
     context = {
-        "as_of_date": BEFORE_ART_10_5,
+        "as_of_date": BEFORE_ART_4A,
         "jurisdictions": ["DE"],
         "actor_roles": ["controller", "ai_provider"],
         "triggers": ["high_risk_ai_deployment", "bias_testing", "special_category_data"],
@@ -354,13 +360,14 @@ def test_upcoming_principles_and_conflicts_reach_the_agent_unchanged(tools, bare
     }
     undetermined = bare_tools.evaluate_context(context)["evaluation"]
     assert undetermined["upcoming_principles"] == [
-        {"principle_id": "ai.bias-monitoring", "applies_from": "2026-08-02", "needs_more_information": True}
+        {"principle_id": "ai.high-risk-bias-examination", "applies_from": "2027-12-02", "needs_more_information": True},
+        {"principle_id": "ai.special-category-bias-detection", "applies_from": "2026-07-27", "needs_more_information": True},
     ]
     assert (undetermined["unknown_nexus_principles"], undetermined["unknown_threshold_principles"]) == ([], [])
     assert undetermined["needs_more_information"] is False
 
 
-@pytest.mark.parametrize("as_of_date", [REF_DATE.isoformat(), BEFORE_ART_10_5], ids=["reference date", "upcoming"])
+@pytest.mark.parametrize("as_of_date", [REF_DATE.isoformat(), BEFORE_ART_4A], ids=["reference date", "upcoming"])
 def test_evaluate_context_matches_the_cli_byte_for_byte(tools, capsys, tmp_path, as_of_date):
     context = {**hr_context(), "as_of_date": as_of_date}
     context_path = tmp_path / "context.json"
@@ -461,7 +468,7 @@ def test_a_missing_nexus_kind_is_reported_by_the_engine_as_undetermined(bare_too
     evaluation = result["evaluation"]
     missing = ["corporate_establishment", "customer_markets"]
     assert evaluation["unknown_nexus_principles"] == [
-        {"principle_id": "ai.bias-monitoring", "missing_nexus": missing},
+        {"principle_id": "ai.special-category-bias-detection", "missing_nexus": missing},
         {"principle_id": "priv.data-minimization", "missing_nexus": missing},
     ]
     assert evaluation["needs_more_information"] is True
@@ -474,7 +481,7 @@ def test_missing_metric_is_reported_by_the_engine_as_undetermined(bare_tools):
     context = read_yaml(ROOT / "evals/eval.unknown-threshold-and-sanctions.yaml")["system_context"]
     result = bare_tools.evaluate_context(context)
     assert result["evaluation"]["unknown_threshold_principles"] == [
-        {"principle_id": "priv.il-sensitive-minimization", "missing_metrics": ["authorized_users_count"]}
+        {"principle_id": "priv.il-high-security-level", "missing_metrics": ["authorized_users_count", "records_count"]}
     ]
     assert result["evaluation"]["needs_more_information"] is True
     assert not any("metric" in note for note in result["notes"]), "the engine reports it; a note would repeat it"
@@ -522,7 +529,7 @@ def test_jurisdiction_codes_must_be_exact_iso_codes_everywhere(tools):
 def test_uk_and_el_are_read_as_gb_and_gr_and_uncovered_codes_are_flagged(bare_tools):
     def evaluation(code: str) -> dict:
         context = {
-            "as_of_date": "2026-12-15",
+            "as_of_date": REF_DATE.isoformat(),
             "jurisdictions": [code],
             "jurisdiction_nexus": {"corporate_establishment": [code], "customer_markets": [code]},
             "actor_roles": ["controller"],
@@ -545,19 +552,26 @@ def test_an_evaluation_after_the_graphs_reference_date_says_so(tools):
     result = tools.evaluate_context(context, "hr-screening-ai")
     days = (dt.date(2030, 1, 1) - REF_DATE).days
     gap = [note for note in result["notes"] if "reference date" in note]
-    assert len(gap) == 1 and gap[0].startswith(f"The evaluation date 2030-01-01 is {days} days after the graph's reference date 2026-12-15.")
-    assert "principle ai.bias-monitoring: review was due on 2027-03-15; re-verify before relying on it" in result["evaluation"]["review_warnings"]
+    assert len(gap) == 1 and gap[0].startswith(f"The evaluation date 2030-01-01 is {days} days after the graph's reference date 2026-12-18.")
+    assert (
+        "principle ai.special-category-bias-detection: review was due on 2027-03-18; re-verify before relying on it"
+        in result["evaluation"]["review_warnings"]
+    )
     assert not any("reference date" in note for note in tools.evaluate_context(hr_context(), "hr-screening-ai")["notes"])
 
 
 def test_review_status_comes_with_every_principle(tools):
     evaluation = tools.evaluate_context(hr_context(), "hr-screening-ai")["evaluation"]
-    assert set(evaluation["principle_review"]) == set(evaluation["matched_principles"])
+    upcoming = {item["principle_id"] for item in evaluation["upcoming_principles"]}
+    assert upcoming == {"ai.high-risk-bias-examination"}
+    assert set(evaluation["principle_review"]) == set(evaluation["matched_principles"]) | upcoming
     assert all(review["verified"] is False for review in evaluation["principle_review"].values())
     for row in tools.list_principles()["principles"]:
         review = {key: row[key] for key in ("maturity", "review_method", "ai_assisted", "verified")}
         assert review == review_status(tools.graph.principles[row["id"]]), row["id"]
-    assert tools.get_principle("ai.bias-monitoring")["verification"] == review_status(tools.graph.principles["ai.bias-monitoring"])
+    assert tools.get_principle("ai.special-category-bias-detection")["verification"] == review_status(
+        tools.graph.principles["ai.special-category-bias-detection"]
+    )
 
 
 ENGINE_REFUSALS = {
@@ -614,15 +628,15 @@ def test_get_principle_returns_the_rule_controls_and_resolved_citations(tools, b
     assert gdpr["authority_level"] == "binding"
     assert gdpr["url"] == "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng"
     assert gdpr["cited_text"]["status"] == "authoritative"
-    assert [anchor["anchor_id"] for anchor in gdpr["anchors"]] == ["art-5-1-b", "art-5-1-c"]
+    assert [anchor["anchor_id"] for anchor in gdpr["anchors"]] == ["art-5-1-b", "art-5-1-c", "art-5-1-e"]
     assert gdpr["verification_method"] == "ai_assisted_draft"
-    assert citations["nist.privacy.1.0"]["cited_text"]["status"] == "not_declared"
+    assert citations["nist.privacy.1.1"]["cited_text"]["status"] == "not_declared"
     assert result["conflicts"] == ["conflict.priv-vs-ai-bias"]
     assert any("Treat this principle as unverified" in note for note in result["notes"])
 
 
 def test_cited_text_distinguishes_authoritative_texts_from_translations(tools):
-    israel = tools.get_principle("priv.il-sensitive-minimization")["citations"][0]
+    israel = tools.get_principle("priv.il-purpose-limitation")["citations"][0]
     assert israel["cited_text"]["status"] == "authoritative"
     assert israel["cited_text"]["language"] == "he"
     assert [text["language"] for text in israel["cited_text"]["translations"]] == ["en"]
@@ -642,7 +656,7 @@ def test_get_source_returns_the_card_and_what_cites_it(tools):
     assert "_compiled" not in result["source"]
     assert result["compiled_status"]["has_unofficial_translation"] is True
     assert result["cited_text"]["status"] == "authoritative"
-    assert result["cited_by_principles"] == ["priv.il-sensitive-minimization"]
+    assert result["cited_by_principles"] == ["priv.il-dpo-appointment", "priv.il-purpose-limitation"]
     assert tools.get_source("eu.gdpr.2016")["cited_by_conflicts"] == ["conflict.priv-vs-ai-bias"]
     assert any("only the authoritative-language text is legally binding" in note for note in result["notes"])
 
@@ -663,18 +677,22 @@ def test_unknown_ids_are_errors_with_suggestions(tools):
 
 
 def test_check_conflict_explains_every_path_without_choosing_one(tools):
-    result = tools.check_conflict(["ai.bias-monitoring", "priv.data-minimization", "ai.bias-monitoring"])
-    assert result["principle_ids"] == ["ai.bias-monitoring", "priv.data-minimization"]
+    result = tools.check_conflict(["ai.special-category-bias-detection", "priv.data-minimization", "ai.special-category-bias-detection"])
+    assert result["principle_ids"] == ["ai.special-category-bias-detection", "priv.data-minimization"]
     [conflict] = result["conflicts"]
     assert conflict["conflict_id"] == "conflict.priv-vs-ai-bias"
     assert conflict["tension"].startswith("GDPR Art. 5(1)(c)")
-    assert len(conflict["precedence_logic"]) == 3
+    assert len(conflict["precedence_logic"]) == 4
     paths = {path["path_id"]: path for path in conflict["resolution_paths"]}
-    assert set(paths) == {"conservative-synthetic-only-hold", "eea-high-risk-art10-5-carveout"}
+    assert set(paths) == {"conservative-synthetic-only-hold", "eu-high-risk-provider-art4a-1", "eu-other-systems-art4a-2"}
     hold = paths["conservative-synthetic-only-hold"]
     assert hold["risk_appetite_match"] == ["conservative"]
     assert [s["safeguard_id"] for s in hold["required_safeguards"]] == ["conflict.bias.counsel-hold-gate", "conflict.bias.synthetic-baseline"]
-    assert {c["source_id"]: c["relation"] for c in conflict["citations"]} == {"eu.gdpr.2016": "mandates", "eu.ai-act.2024": "carveout"}
+    assert {c["source_id"]: c["relation"] for c in conflict["citations"]} == {
+        "eu.gdpr.2016": "mandates",
+        "eu.ai-act.2024": "carveout",
+        "eu.ai-act-amendment.2026": "interprets",
+    }
     assert any("does not select a resolution path" in note and "lgrc_evaluate_context" in note for note in result["notes"])
 
 
@@ -689,9 +707,9 @@ def test_check_conflict_rejects_bad_input(tools):
         tools.check_conflict([])
     assert info.value.code == "invalid_argument"
     with pytest.raises(ToolInputError) as info:
-        tools.check_conflict(["priv.data-minimization", "ai.bias-monitor"])
+        tools.check_conflict(["priv.data-minimization", "ai.special-category-bias-detecton"])
     assert info.value.code == "unknown_id"
-    assert "did you mean 'ai.bias-monitoring'" in info.value.problems[0]
+    assert "did you mean 'ai.special-category-bias-detection'" in info.value.problems[0]
 
 
 def test_list_principles_filters_like_the_engine(tools, baseline):
@@ -701,7 +719,7 @@ def test_list_principles_filters_like_the_engine(tools, baseline):
     row = next(row for row in listed["principles"] if row["id"] == "priv.data-minimization")
     assert row == {
         "id": "priv.data-minimization",
-        "title": "Collect and retain only strictly necessary personal data",
+        "title": "Keep personal data adequate, relevant and limited to what is necessary for its purposes",
         "domain": "privacy",
         "jurisdictions": ["EEA", "GB"],
         "deontic": "obligation",
@@ -715,12 +733,14 @@ def test_list_principles_filters_like_the_engine(tools, baseline):
     def ids(**filters):
         return [row["id"] for row in tools.list_principles(**filters)["principles"]]
 
-    assert ids(domain="privacy") == ["priv.data-minimization", "priv.il-sensitive-minimization"]
-    assert ids(jurisdiction="DE") == ["ai.bias-monitoring", "priv.data-minimization"]  # EEA-scoped principles cover DE
+    assert ids(domain="privacy") == ["priv.data-minimization", "priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
+    # EU- and EEA-scoped principles cover DE; Norway gets only the EEA ones, because the AI Act is EU law only.
+    assert ids(jurisdiction="DE") == ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"]
+    assert ids(jurisdiction="NO") == ["priv.data-minimization"]
     assert ids(jurisdiction="US-CA") == ["ets.sanctions-50pct-screening"]  # US-scoped principles cover US-CA
     assert ids(jurisdiction="DE-BY") == ids(jurisdiction="DE")  # every subdivision rolls up to its country and its blocs
     assert ids(jurisdiction="GB-SCT") == ["priv.data-minimization"]
-    assert ids(domain="privacy", jurisdiction="IL") == ["priv.il-sensitive-minimization"]
+    assert ids(domain="privacy", jurisdiction="IL") == ["priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
     assert ids(jurisdiction="GLOBAL") == []
     for code in ("DE", "DE-BY", "US-CA", "GB-SCT", "EU"):  # the filter is the engine's own test
         expected = [
@@ -738,7 +758,10 @@ def test_list_principles_reads_aliases_and_flags_uncovered_codes(tools):
 
     assert listing("GB") == (["priv.data-minimization"], [])
     assert listing("UK") == (["priv.data-minimization"], ["jurisdiction: 'UK' was read as 'GB' (ISO 3166-1)"])
-    assert listing("EL") == (["ai.bias-monitoring", "priv.data-minimization"], ["jurisdiction: 'EL' was read as 'GR' (ISO 3166-1)"])
+    assert listing("EL") == (
+        ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"],
+        ["jurisdiction: 'EL' was read as 'GR' (ISO 3166-1)"],
+    )
     assert listing("JP") == ([], ["No principle in this graph is scoped to JP; an empty result for JP does not mean there are no obligations there"])
     assert listing("GLOBAL") == ([], [])
     assert tools.list_principles(jurisdiction="UK")["filters"] == {"domain": None, "jurisdiction": "UK"}
@@ -1086,7 +1109,7 @@ def test_server_returns_answers_as_structured_content(server):
 
     result = run_async(scenario)
     assert result.is_error is False
-    assert result.structured_content["count"] == 2
+    assert result.structured_content["count"] == 4
     assert json.loads(result.content[0].text) == result.structured_content
 
 
@@ -1140,7 +1163,7 @@ def test_end_to_end_over_stdio_with_the_sdk_client(tmp_path):
     )
     log_path = tmp_path / "server-stderr.log"
     arguments = {"context": hr_context(), "system_id": "hr-screening-ai"}
-    upcoming_context = {**hr_context(), "as_of_date": BEFORE_ART_10_5}
+    upcoming_context = {**hr_context(), "as_of_date": BEFORE_ART_4A}
 
     async def scenario():
         with anyio.fail_after(60), log_path.open("w") as errlog:
@@ -1175,7 +1198,7 @@ def test_end_to_end_over_stdio_with_the_sdk_client(tmp_path):
     assert payload["evaluation"]["escalation_required"] is True
     assert payload["evaluation"]["matched_conflicts"][0]["selected_paths"] == ["conservative-synthetic-only-hold"]
     assert results[1].structured_content["evaluation"]["upcoming_conflicts"] == [
-        {"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-08-02"}
+        {"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-07-27"}
     ]
     assert payload["graph_digest"] == cli.load_graph(GRAPH).digest
     assert payload["package_version"] == __version__
@@ -1570,6 +1593,6 @@ def test_setup_refuses_a_graph_with_nan_or_infinity(tmp_path):
     text = GRAPH.read_text(encoding="utf-8")
     for constant in ("NaN", "Infinity"):
         path = tmp_path / f"{constant}.json"
-        path.write_text(text.replace('"reference_date": "2026-12-15"', f'"reference_date": "2026-12-15", "x": {constant}', 1), encoding="utf-8")
+        path.write_text(text.replace('"reference_date": "2026-12-18"', f'"reference_date": "2026-12-18", "x": {constant}', 1), encoding="utf-8")
         with pytest.raises(ServerSetupError, match=f"is not a valid compiled graph: {constant} is not a JSON number"):
             load_tools(path, schemas_dir=ROOT / "schemas")
