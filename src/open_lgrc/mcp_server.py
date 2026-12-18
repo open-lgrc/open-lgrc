@@ -10,23 +10,32 @@ therefore works without the ``mcp`` extra, and the tools can be called and teste
 :func:`build_server` adapts them to the SDK (``mcp>=2.3,<3``), which is imported only there. The
 adapter hands the raw arguments of every call to :meth:`LgrcTools.answer`, so arguments are checked in
 one place, by this module and not by the SDK, and every answer and refusal carries the same envelope.
+
+On stdio, every line the client sends passes :func:`screen_jsonrpc_line` before the SDK parses it. The
+SDK's JSON parser keeps the last value of a repeated key, so a request that repeats a key is answered
+with a refusal and never run.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import copy
 import datetime as dt
 import difflib
 import hashlib
+import io
 import json
 import logging
 import math
 import re
+import reprlib
+import secrets
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
@@ -35,13 +44,21 @@ from jsonschema.exceptions import SchemaError, ValidationError
 from . import __version__
 from .compiler import validate_schema
 from .constants import APPETITES, COUNTRY_CODE_RE, DOMAINS, SCHEMA_VERSION, Layout
-from .engine import DEFAULT_APPETITE, ContextError, Graph, _review_status, evaluate
-from .io import DuplicateKeyError, load_json, load_yaml_text
-from .jurisdictions import expand_jurisdictions, jurisdiction_matches
+from .engine import DEFAULT_APPETITE, ContextError, Graph, evaluate, review_status
+from .io import load_json, load_yaml_text, loads_json
+from .jurisdictions import expand_jurisdictions, jurisdiction_matches, normalize_alias
 
 logger = logging.getLogger(__name__)
 
 DISCLAIMER = "Informational only, not legal advice. Verify against the cited official texts."
+# Every answer comes from the compiled graph, which is licensed CC BY 4.0 (see REUSE.toml and ADR 6).
+CONTENT_LICENSE = "CC-BY-4.0"
+ATTRIBUTION = "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc"
+LICENSES = {
+    "code_and_schemas": "Apache-2.0",
+    "principles_conflicts_evals": "CC-BY-4.0",
+    "sources_taxonomy_examples": "CC0-1.0",
+}
 ABOUT_URI = "lgrc://about"
 TOOL_NAMES = (
     "lgrc_vocabulary",
@@ -62,13 +79,15 @@ TOOL_ARGUMENTS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "lgrc_list_principles": ((), ("domain", "jurisdiction")),
 }
 # Arguments that take a JSON object or array, with that JSON type. Some MCP clients send such a value as a
-# string holding its JSON text; that string is decoded and the result says so. No other argument is ever
-# decoded or coerced.
+# string holding its JSON text; that string is decoded and the result says so, unless the text repeats a key,
+# which is refused. No other argument is ever decoded or coerced.
 JSON_CONTAINER_ARGUMENTS: dict[str, tuple[type, str]] = {"context": (dict, "object"), "principle_ids": (list, "array")}
 SCHEMA_NAMES = ("mcp-query.schema.json", "principle.schema.json", "overlay.schema.json")
 SCHEMA_ID_PREFIX = "urn:open-lgrc:schema:"
 # Strings an agent may send when it means "no system".
 _NULL_WORDS = frozenset({"null", "none", "nil", "undefined"})
+# A refusal names at most this many repeated keys and counts the rest.
+REPEATED_KEY_LIMIT = 10
 
 INSTRUCTIONS = (
     "Open LGRC serves a source-grounded knowledge graph of legal, governance, risk and compliance obligations and a "
@@ -77,31 +96,37 @@ INSTRUCTIONS = (
     "lgrc_get_source and lgrc_check_conflict, citing the official texts. Do not invent ids or fill gaps with assumptions. "
     "Report what the answer leaves open: when needs_more_information is true, the principles in "
     "unknown_threshold_principles and unknown_nexus_principles may apply once the missing metric or nexus is given, and "
-    "potential_conflicts would then be active; jurisdiction_notices name codes the graph does not cover, where an empty "
-    "result does not mean there are no obligations. Treat a principle whose principle_review.verified is false as "
-    "unverified, and re-verify the records listed in review_warnings. When escalation_required is true, a qualified "
-    "person must review the matter before anyone acts on it. Quote graph_digest and package_version so the answer can be "
-    "replayed. " + DISCLAIMER
+    "potential_conflicts would then be active. upcoming_principles do not apply on the evaluation date: each would apply "
+    "from its applies_from date, when its source takes effect (if its own needs_more_information is true, only once the "
+    "missing data is given), and upcoming_conflicts become active from their applies_from date. They add no controls and "
+    "do not affect escalation_required; report them as obligations to come. jurisdiction_notices name codes the graph "
+    "does not cover, where an empty result does not mean there are no obligations, aliases read as ISO codes, and "
+    "principles none of whose sources is scoped to the codes that matched them. Treat a principle whose "
+    "principle_review.verified is false as unverified, and re-verify the records listed in review_warnings. When "
+    "escalation_required is true, a qualified person must review the matter before anyone acts on it. Quote graph_digest "
+    "and package_version so the answer can be replayed. Answers carry content_license and attribution: credit the "
+    "attribution when you reuse them. " + DISCLAIMER
 )
 
 VOCABULARY_DESCRIPTION = (
     "List the exact ids the engine accepts: triggers (with description, synonyms, positive examples and exclusions), "
     "metrics (with unit and minimum), actor roles, jurisdiction codes (the codes this graph covers, the accepted aliases "
-    "such as UK for GB, blocs and federal prefixes), nexus kinds, risk appetites, AI risk tiers, domains, the systems of "
-    "the loaded organization overlay, and the JSON schema of the evaluation context. Call it first and map the situation "
-    "to these ids: unknown ids are refused, never guessed."
+    "such as UK for GB, and the blocs), nexus kinds, risk appetites, AI risk tiers, domains, the systems of the loaded "
+    "organization overlay, and the JSON schema of the evaluation context. Call it first and map the situation to these "
+    "ids: unknown ids are refused, never guessed."
 )
 EVALUATE_DESCRIPTION = (
     "Evaluate a situation against the compiled graph. The answer's evaluation is the engine's output: matched principles, "
-    "principles left undetermined by a missing metric or nexus (needs_more_information), conflicts with the resolution "
-    "path the engine selected, potential conflicts, the effective risk appetite per domain, required and waived controls, "
-    "the review status of each principle, jurisdiction notices, review warnings, citations and escalation_required. The "
-    "arguments must match this tool's input schema and the context must use ids from lgrc_vocabulary: invalid input, "
-    "including an unknown argument name, returns an error that lists every problem with suggestions, never a partial "
-    "answer. Give context.as_of_date for a reproducible answer (otherwise the server's current date is used). system_id "
-    "selects a system of the organization overlay loaded at start-up; that system's actor roles, jurisdiction nexus and "
-    "AI risk tier replace the context's. With an overlay, each domain's appetite is the more conservative of the "
-    "context's and the overlay's."
+    "principles left undetermined by a missing metric or nexus (needs_more_information), principles and conflicts that "
+    "apply only from a later date (upcoming_principles, upcoming_conflicts, each with applies_from), conflicts with the "
+    "resolution path the engine selected, potential conflicts, the effective risk appetite per domain, required and waived "
+    "controls, the review status of each principle, jurisdiction notices, review warnings, citations and "
+    "escalation_required. The arguments must match this tool's input schema and the context must use ids from "
+    "lgrc_vocabulary: invalid input, including an unknown argument name, returns an error that lists every problem with "
+    "suggestions, never a partial answer. Give context.as_of_date for a reproducible answer (otherwise the server's "
+    "current date is used). system_id selects a system of the organization overlay loaded at start-up; that system's "
+    "actor roles, jurisdiction nexus and AI risk tier replace the context's. With an overlay, each domain's appetite is "
+    "the more conservative of the context's and the overlay's."
 )
 GET_PRINCIPLE_DESCRIPTION = (
     "Return one principle: the rule (deontic modality, summary, non-negotiables, interpretations by risk appetite), "
@@ -123,8 +148,10 @@ CHECK_CONFLICT_DESCRIPTION = (
 LIST_PRINCIPLES_DESCRIPTION = (
     "List principles (id, title, domain, jurisdictions, deontic modality, status, and review status: maturity, review "
     "method, AI assistance and verified), optionally filtered by domain and jurisdiction. The jurisdiction filter matches "
-    "like the engine: DE also lists principles scoped to EU, EEA or GLOBAL, and US-CA also lists principles scoped to US. "
-    "UK and EL are read as GB and GR, and a code no principle is scoped to is flagged in jurisdiction_notices."
+    "like the engine: DE also lists principles scoped to EU, EEA or GLOBAL, a subdivision also lists those of its country "
+    "(DE-BY: DE, EU, EEA; US-CA: US), and a country does not list principles scoped only to one of its subdivisions. UK and "
+    "EL are read as GB and GR, also in a subdivision (UK-SCT as GB-SCT), and a code no principle is scoped to is flagged in "
+    "jurisdiction_notices."
 )
 PATH_SELECTION_NOTE = (
     "This tool does not select a resolution path. Path selection depends on the context: the jurisdictions, the effective "
@@ -264,36 +291,152 @@ def cited_text(source: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in out:
-            raise DuplicateKeyError(f"duplicate JSON key {key!r}")
-        out[key] = value
-    return out
+# Repeated keys ------------------------------------------------------------------------------------------
+#
+# JSON (RFC 8259) only says that the names in an object SHOULD be unique. Python's json module and the MCP
+# SDK's parser both keep the last value of a repeated name, so {"system_id": "x", "system_id": null} would
+# quietly mean "no system". The server never acts on a value it would have to pick: it names every repeated
+# key instead.
+
+_SIMPLE_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+_SHORT = reprlib.Repr()
+_SHORT.maxstring = 60
+_SHORT.maxother = 60
+
+# Where a value sits in a JSON document: None for the top level, else (parent location, key or index).
+# Locations are built only as links, so finding repeated keys stays linear in the size of the document.
+_Location = tuple[Any, Any] | None
 
 
-def _decode_json_text(text: str) -> Any:
-    """Decode a string that holds JSON text, refusing duplicate keys; ``None`` when it is not valid JSON."""
+def _short(value: Any) -> str:
+    """repr() of a value the client chose, shortened so that a huge key cannot flood a message."""
+    return _SHORT.repr(value)
+
+
+class _MarkedObject(dict[str, Any]):
+    """A JSON object read with the keys it repeats; like json.loads, it keeps the last value of each key."""
+
+    repeated: list[str]
+
+
+def _mark_object(pairs: list[tuple[str, Any]]) -> _MarkedObject:
+    marked = _MarkedObject(pairs)
+    counts = Counter(key for key, _ in pairs)
+    marked.repeated = [key for key in marked if counts[key] > 1]
+    return marked
+
+
+class _LongInteger:
+    """An integer literal with more digits than Python converts by default. The MCP SDK refuses such a message."""
+
+
+def _lenient_int(text: str) -> int | _LongInteger:
     try:
-        return json.loads(text, object_pairs_hook=_reject_duplicate_keys)
-    except (ValueError, RecursionError):  # JSONDecodeError and DuplicateKeyError are ValueErrors
+        return int(text)
+    except ValueError:
+        return _LongInteger()
+
+
+def _read_json(text: str, **options: Any) -> tuple[Any, list[tuple[_Location, str]]]:
+    """Parse JSON text and return it with every place where an object repeats a key, in document order.
+
+    The value is what ``json.loads`` gives, so a repeated key keeps its last value; it must not be used when
+    a key repeats. Raises ``ValueError`` or ``RecursionError`` when the text is not JSON Python can read.
+    """
+    repeats = False
+
+    def plain(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        nonlocal repeats
+        obj = dict(pairs)
+        repeats = repeats or len(obj) != len(pairs)
+        return obj
+
+    value = json.loads(text, object_pairs_hook=plain, **options)
+    if not repeats:
+        return value, []
+    found: list[tuple[_Location, str]] = []
+    stack: list[tuple[_Location, Any]] = [(None, json.loads(text, object_pairs_hook=_mark_object, **options))]
+    while stack:
+        location, item = stack.pop()
+        if isinstance(item, _MarkedObject):
+            found.extend((location, key) for key in item.repeated)
+            stack.extend(((location, key), child) for key, child in reversed(item.items()))
+        elif isinstance(item, list):
+            stack.extend(((location, index), child) for index, child in reversed(list(enumerate(item))))
+    return value, found
+
+
+def _path(location: _Location) -> list[Any]:
+    parts: list[Any] = []
+    while location is not None:
+        location, part = location
+        parts.append(part)
+    return parts[::-1]
+
+
+def _render_path(location: _Location, root: str = "") -> str:
+    """A location as a path such as params.arguments.context.data_flows[0], under ``root``."""
+    text = root
+    for part in _path(location):
+        if isinstance(part, int):
+            text += f"[{part}]"
+        elif _SIMPLE_KEY.fullmatch(part):
+            text += f".{part}" if text else part
+        else:
+            text += f"[{_short(part)}]"
+    return text
+
+
+def _repeated_key_problems(found: list[tuple[_Location, str]], describe: Callable[[_Location, str], str]) -> list[str]:
+    problems = [describe(location, key) for location, key in found[:REPEATED_KEY_LIMIT]]
+    if len(found) > REPEATED_KEY_LIMIT:
+        problems.append(f"and {len(found) - REPEATED_KEY_LIMIT} more repeated keys; send each key once")
+    return problems
+
+
+class _RefusedJsonText:
+    """An argument sent as JSON text that repeats a key: the tool reports ``problems`` and reads nothing from it."""
+
+    def __init__(self, problems: list[str]) -> None:
+        self.problems = problems
+
+
+def _decode_json_text(name: str, text: str, container: type) -> Any:
+    """Read an object or array argument sent as JSON text.
+
+    Returns the value it holds, a :class:`_RefusedJsonText` when the text holds a value of the expected
+    type but repeats a key, or ``None`` when it holds no such value (the argument then stays a string).
+    """
+    try:
+        value, found = _read_json(text)
+    except (ValueError, RecursionError):
         return None
+    if not isinstance(value, container):
+        return None
+    if found:
+
+        def describe(location: _Location, key: str) -> str:
+            where = f" in {_render_path(location, name)}" if location is not None else ""
+            return f"{name}: the JSON text repeats the key {_short(key)}{where}; send each key once"
+
+        return _RefusedJsonText(_repeated_key_problems(found, describe))
+    return value
 
 
 def load_compiled_graph(path: Path) -> tuple[dict[str, Any], str]:
     """Read a compiled graph once and return it with the SHA-256 digest of the bytes read.
 
-    The digest has the same form as :func:`open_lgrc.cli.load_graph`. A graph with duplicate keys,
-    another specification version or a missing section is refused rather than served.
+    The digest has the same form as :func:`open_lgrc.cli.load_graph`. A graph with duplicate keys, NaN or
+    an infinity (which JSON does not have), another specification version or a missing section is refused
+    rather than served.
     """
     try:
         raw = path.read_bytes()
     except OSError as exc:
         raise ServerSetupError(f"cannot read the compiled graph {path}: {exc.strerror or exc}") from exc
     try:
-        compiled = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
-    except ValueError as exc:  # JSONDecodeError, DuplicateKeyError and UnicodeDecodeError are all ValueErrors
+        compiled = loads_json(raw)
+    except (ValueError, RecursionError) as exc:  # JSONDecodeError, DuplicateKeyError and UnicodeDecodeError are ValueErrors
         raise ServerSetupError(f"{path} is not a valid compiled graph: {exc}") from exc
     if not isinstance(compiled, dict):
         raise ServerSetupError(f"{path} is not a compiled graph: expected a JSON object")
@@ -422,8 +565,9 @@ class LgrcTools:
 
     An instance serves one compiled graph and, optionally, one organization overlay. Every tool method
     returns a JSON-serializable dict that carries ``package_version``, ``graph_digest``,
-    ``graph_schema_version`` and the disclaimer, or raises :class:`ToolInputError` listing every problem
-    in the request. Results are deep copies: callers cannot change the loaded graph through them.
+    ``graph_schema_version``, the disclaimer and the content license, or raises :class:`ToolInputError`
+    listing every problem in the request. Results are deep copies: callers cannot change the loaded graph
+    through them.
     """
 
     def __init__(
@@ -476,12 +620,14 @@ class LgrcTools:
         self._blocs: dict[str, list[str]] = dict(hierarchy.get("blocs", {}))
         self.jurisdiction_aliases: dict[str, str] = dict(hierarchy.get("aliases") or {})
         self._scoped = self.graph.scoped_jurisdictions()
+        # Every code the graph names. A covered country is scoped itself or belongs to a scoped bloc, so it is
+        # among them. The taxonomy's federal_prefixes no longer affect matching; they only add known codes for
+        # suggestions.
         country_codes = set(self._scoped) | set(hierarchy.get("federal_prefixes", [])) | set(self.jurisdiction_aliases.values())
         for members in self._blocs.values():
             country_codes.update(members)
         country_codes = {code for code in country_codes if COUNTRY_CODE_RE.fullmatch(code) and code not in self._blocs}
         self.covered_jurisdictions: list[str] = sorted(code for code in country_codes if self.is_covered(code))
-        self.covered_subdivisions_of: list[str] = sorted(prefix for prefix in hierarchy.get("federal_prefixes", []) if self.is_covered(prefix))
         self._known_codes = sorted(country_codes)
         self.input_schemas: dict[str, dict[str, Any]] = {tool: self._input_schema(tool) for tool in TOOL_NAMES}
         self._methods: dict[str, Callable[..., dict[str, Any]]] = {
@@ -498,8 +644,9 @@ class LgrcTools:
     def is_covered(self, code: str) -> bool:
         """True when some principle or conflict resolution path is scoped to ``code``.
 
-        Directly, through a bloc that contains it, or through its federal prefix; the wildcard does not
-        count. This is the test the engine applies before it reports that no principle is scoped to a code.
+        Directly, through its country when ``code`` is a subdivision, or through a bloc that contains
+        either; the wildcard does not count. This is the test the engine applies before it reports that no
+        principle is scoped to a code.
         """
         return bool((expand_jurisdictions([code], self.graph.hierarchy) - {self._wildcard}) & self._scoped)
 
@@ -523,6 +670,8 @@ class LgrcTools:
             "graph_schema_version": self.schema_version,
             "reference_date": self.reference_date,
             "disclaimer": DISCLAIMER,
+            "content_license": CONTENT_LICENSE,
+            "attribution": ATTRIBUTION,
         }
         result.update(copy.deepcopy(payload))
         return result
@@ -601,7 +750,7 @@ class LgrcTools:
         Every argument is checked here, not by the SDK: an unknown argument name is refused with a
         suggestion, and every problem in the call is reported together. Nothing is coerced, except that an
         object or array argument sent as a string holding its JSON text is decoded, and the result's notes
-        say so. Raises :class:`ToolInputError`.
+        say so; JSON text that repeats a key is refused, never decoded. Raises :class:`ToolInputError`.
         """
         if not isinstance(tool, str) or tool not in TOOL_ARGUMENTS:
             raise ToolInputError("unknown_tool", [f"unknown tool {tool!r}{_hint(str(tool), TOOL_NAMES, 'tools/list')}"])
@@ -624,8 +773,10 @@ class LgrcTools:
             value = arguments.get(name)
             if name in JSON_CONTAINER_ARGUMENTS and isinstance(value, str):
                 container, json_type = JSON_CONTAINER_ARGUMENTS[name]
-                decoded = _decode_json_text(value)
-                if isinstance(decoded, container):
+                decoded = _decode_json_text(name, value, container)
+                if isinstance(decoded, _RefusedJsonText):
+                    value = decoded  # the tool reports its problems with the call's other problems
+                elif decoded is not None:
                     value = decoded
                     notes.append(f"{name} was sent as a string holding JSON text; it was decoded and used as the JSON {json_type} it contains.")
             values[name] = value
@@ -656,7 +807,6 @@ class LgrcTools:
     def vocabulary(self) -> dict[str, Any]:
         """Tool ``lgrc_vocabulary``: every id an agent may use, and the context schema."""
         context_properties = self.context_schema.get("properties", {})
-        hierarchy = self.graph.hierarchy
         overlay = None
         if self.overlay is not None:
             overlay = {
@@ -685,21 +835,22 @@ class LgrcTools:
                 ],
                 "actor_roles": list(self.actor_roles),
                 "jurisdictions": {
-                    "code_format": "ISO 3166-1 alpha-2 country code (DE, GB, IL) or ISO 3166-2 subdivision (US-CA)",
+                    "code_format": "ISO 3166-1 alpha-2 country code (DE, GB, IL) or ISO 3166-2 subdivision (US-CA, DE-BY)",
                     "aliases": dict(self.jurisdiction_aliases),
                     "covered": list(self.covered_jurisdictions),
-                    "covered_subdivisions_of": list(self.covered_subdivisions_of),
                     "wildcard": self._wildcard,
                     "blocs": copy.deepcopy(self._blocs),
-                    "federal_prefixes": list(hierarchy.get("federal_prefixes", [])),
-                    "matching": "A context code matches principles scoped to the code itself, to a bloc that contains it, to its "
-                    "federal prefix (US-CA matches US) and to the wildcard. Only federal prefixes carry a subdivision up to its "
-                    "country, so give the country code (DE, not DE-BY) elsewhere.",
+                    "matching": "A context code matches principles scoped to the code itself, to its country when the code is an "
+                    "ISO 3166-2 subdivision (DE-BY matches DE, US-CA matches US), to a bloc that contains either (DE-BY matches EU "
+                    "and EEA), and to the wildcard. This holds for every country. A country code does not match a principle "
+                    "scoped only to one of its subdivisions: US does not match a principle scoped to US-CA.",
                     "coverage": "covered lists every country code that at least one principle or conflict resolution path is "
-                    "scoped to, directly or through a bloc; covered_subdivisions_of lists the federal prefixes whose "
-                    "subdivisions are covered. Principles scoped to the wildcard apply everywhere and are not counted. For any "
-                    "other code an evaluation reports a jurisdiction notice: an empty result there means the library has no "
-                    "record, not that no obligation applies. An alias is read as the ISO code it stands for, with a notice.",
+                    "scoped to, directly or through a bloc, and every subdivision code a record is scoped to. A subdivision of "
+                    "a covered country is covered too, because it matches through its country. Principles scoped to the "
+                    "wildcard apply everywhere and are not counted. For any other code an evaluation reports a jurisdiction "
+                    "notice: an empty result there means the library has no record, not that no obligation applies. An alias "
+                    "is read as the ISO code it stands for, also as the country of a subdivision (UK-SCT is read as GB-SCT), "
+                    "with a notice.",
                 },
                 "nexus_kinds": list(context_properties.get("jurisdiction_nexus", {}).get("properties", {})),
                 "risk_appetites": list(APPETITES),
@@ -717,6 +868,12 @@ class LgrcTools:
                     "A principle whose threshold metric or required nexus kind is missing is reported as undetermined "
                     "(unknown_threshold_principles, unknown_nexus_principles), not as inapplicable, and needs_more_information "
                     "is then true. A conflict among undetermined principles is listed in potential_conflicts.",
+                    "A principle that passes every check except that its relevant sources take effect after as_of_date is "
+                    "listed in upcoming_principles with applies_from, not in matched_principles. It adds no controls and does "
+                    "not set the top-level needs_more_information or escalation_required; its own needs_more_information says "
+                    "whether a metric or nexus is missing. A conflict whose trigger guard holds and whose principles are all "
+                    "matched or upcoming, with at least one upcoming, is listed in upcoming_conflicts with the latest "
+                    "applies_from among them, and is not resolved.",
                     "In each domain the engine uses the most conservative of context.domain_overrides (else "
                     "context.risk_appetite) and, with an overlay, the overlay's domain_overrides (else default_risk_appetite); "
                     f"with none of these it uses {DEFAULT_APPETITE!r}. It reports the result in effective_appetites. For a "
@@ -736,7 +893,9 @@ class LgrcTools:
         suggestions, and every problem at once.
         """
         problems: list[str] = []
-        if context is None:
+        if isinstance(context, _RefusedJsonText):
+            problems.extend(context.problems)
+        elif context is None:
             problems.append("context is required: give the situation to evaluate as a JSON object")
         elif not isinstance(context, dict):
             problems.append(f"context must be a JSON object, not {_json_type(context)}")
@@ -898,7 +1057,7 @@ class LgrcTools:
     def get_principle(self, principle_id: Any) -> dict[str, Any]:
         """Tool ``lgrc_get_principle``: one compiled principle with its citations resolved."""
         principle = self._require(principle_id, self.graph.principles, "principle_id", "principle", "lgrc_list_principles")
-        verification = _review_status(principle)
+        verification = review_status(principle)
         compiled_status = principle.get("_compiled", {})
         controls = [
             # The engine treats a control as waivable only when it says waivable: true.
@@ -967,6 +1126,8 @@ class LgrcTools:
 
     def check_conflict(self, principle_ids: Any) -> dict[str, Any]:
         """Tool ``lgrc_check_conflict``: recorded conflicts among the given principles, without choosing a path."""
+        if isinstance(principle_ids, _RefusedJsonText):
+            raise ToolInputError("invalid_argument", principle_ids.problems)
         if principle_ids is None:
             raise ToolInputError("invalid_argument", ["principle_ids is required: give a non-empty list of principle ids; see lgrc_list_principles"])
         if not isinstance(principle_ids, list) or not principle_ids or not all(isinstance(pid, str) for pid in principle_ids):
@@ -1040,9 +1201,11 @@ class LgrcTools:
             if problem:
                 problems.append(problem)
             else:
-                code = self.jurisdiction_aliases.get(jurisdiction, jurisdiction)
+                # The engine reads aliases the same way, with the same notice (UK -> GB, UK-SCT -> GB-SCT).
+                code = normalize_alias(jurisdiction, self.jurisdiction_aliases)
                 if code != jurisdiction:
-                    notices.append(f"jurisdiction: {jurisdiction!r} was read as {code!r} (ISO 3166-1)")
+                    standard = "ISO 3166-2" if "-" in code else "ISO 3166-1"
+                    notices.append(f"jurisdiction: {jurisdiction!r} was read as {code!r} ({standard})")
                 if code != self._wildcard and not self.is_covered(code):
                     notices.append(
                         f"No principle in this graph is scoped to {code}; an empty result for {code} does not mean there are no obligations there"
@@ -1064,7 +1227,7 @@ class LgrcTools:
                     "jurisdictions": jurisdictions,
                     "deontic": (principle.get("rule") or {}).get("deontic"),
                     "status": principle.get("status", "active"),
-                    **_review_status(principle),
+                    **review_status(principle),
                 }
             )
         return self._envelope(
@@ -1098,7 +1261,112 @@ class LgrcTools:
             "determinism": "An answer depends only on the graph (graph_digest), the overlay (overlay digest), the package "
             "version and the context. With context.as_of_date set, the same inputs always give the same answer.",
             "disclaimer": DISCLAIMER,
+            "licenses": dict(LICENSES),
+            "attribution": ATTRIBUTION,
         }
+
+
+# Screening stdin for repeated keys ------------------------------------------------------------------------
+
+
+def screen_jsonrpc_line(line: str, refusal_tool: str) -> str | None:
+    """Check one line from the client before the MCP SDK parses it, and return the line the SDK should read.
+
+    A line in which no object repeats a key is returned unchanged. The SDK would keep the last value of
+    a repeated key and run the request on it, so a request that repeats a key is replaced by a call of
+    ``refusal_tool`` with the same id and the problems found: :func:`build_server` answers that call with a
+    refusal, and the original request is never run. Its id must be a string or an integer that is itself
+    not repeated, so that the answer reaches the request the client sent. Any other message that repeats a
+    key cannot be answered (a notification, a response, or a request whose id is repeated or of another
+    type) and is dropped. So is a line that Python cannot read as JSON even leniently, because a line the
+    server cannot check is never passed on; the SDK gives a line that is not JSON no answer either. Both
+    are logged to stderr.
+    """
+    try:
+        message, found = _read_json(line, strict=False, parse_int=_lenient_int)
+    except (ValueError, RecursionError):
+        logger.warning("Ignored a line of %d characters that is not JSON the server can read", len(line))
+        return None
+    if not found:
+        return line
+
+    def describe(location: _Location, key: str) -> str:
+        where = f"in {_render_path(location)}" if location is not None else "at its top level"
+        return f"the JSON-RPC message repeats the key {_short(key)} {where}; send each key once"
+
+    problems = _repeated_key_problems(found, describe)
+    at_top = {key for location, key in found if location is None}
+    in_params = {key for location, key in found if location == (None, "params")}
+    request_id = message.get("id") if isinstance(message, dict) else None
+    answerable = (
+        isinstance(message, dict)
+        and "method" in message
+        and "id" not in at_top
+        and isinstance(request_id, int | str)
+        and not isinstance(request_id, bool)
+    )
+    if not answerable:
+        logger.warning("Ignored a JSON-RPC message that cannot be answered: %s", "; ".join(problems))
+        return None
+    params = message.get("params")
+    tool = None
+    if (
+        message.get("method") == "tools/call"
+        and not {"method", "params"} & at_top
+        and isinstance(params, dict)
+        and "name" not in in_params
+        and isinstance(params.get("name"), str)
+    ):
+        tool = params["name"]
+    logger.warning("Refused request %s: %s", _short(request_id), "; ".join(problems))
+    refusal = {"tool": tool, "problems": problems}
+    return json.dumps({"jsonrpc": "2.0", "id": request_id, "method": "tools/call", "params": {"name": refusal_tool, "arguments": refusal}})
+
+
+class ScreenedStdin:
+    """The lines of a text stream, each passed through :func:`screen_jsonrpc_line`, for the SDK's stdio transport.
+
+    ``mcp.server.stdio.stdio_server(stdin=...)`` reads the client's messages from any async iterator of
+    lines. Each line is read and screened in a worker thread (the SDK's own reader also reads stdin in a
+    worker thread), so screening a long line does not block the event loop.
+    """
+
+    def __init__(self, stream: TextIO, refusal_tool: str) -> None:
+        self._stream = stream
+        self._refusal_tool = refusal_tool
+
+    def __aiter__(self) -> ScreenedStdin:
+        return self
+
+    async def __anext__(self) -> str:
+        import anyio.to_thread  # installed with the mcp extra, which is the only user of this class
+
+        line = await anyio.to_thread.run_sync(self._next_line)
+        if line is None:
+            raise StopAsyncIteration
+        return line
+
+    def _next_line(self) -> str | None:
+        """The next line the SDK should read, or None at the end of the stream."""
+        while True:
+            line = self._stream.readline()
+            if not line:
+                return None
+            try:
+                screened = screen_jsonrpc_line(line, self._refusal_tool)
+            except Exception:  # a defect: a line that was not screened is never passed on
+                logger.exception("Ignored a line the server failed to screen for repeated keys")
+                continue
+            if screened is not None:
+                return screened
+
+
+class _UnownedTextWrapper(io.TextIOWrapper):
+    """A text layer that leaves the stream it reads open when it is closed or garbage collected."""
+
+    def close(self) -> None:
+        with contextlib.suppress(ValueError):
+            self.detach()
 
 
 def _tool_placeholder(name: str) -> Callable[[], dict[str, Any]]:
@@ -1117,24 +1385,57 @@ def build_server(tools: LgrcTools) -> Any:
     Each tool publishes the input schema of :attr:`LgrcTools.input_schemas`: its arguments from the
     request contract and ``additionalProperties: false``. The SDK does not validate or convert the
     arguments: the server's ``call_tool`` passes them unchanged to :meth:`LgrcTools.answer`, which
-    checks everything and envelopes every answer and refusal. Raises :class:`ServerSetupError` when the
-    ``mcp`` extra is missing.
+    checks everything and envelopes every answer and refusal.
+
+    On stdio, every line passes :func:`screen_jsonrpc_line` first. A request that repeats a key becomes a
+    call of a tool whose name is a secret of this process, so no client can call it. ``call_tool`` answers
+    it with a ``repeated_key`` refusal when the request was a ``tools/call`` with one tool name, and with a
+    JSON-RPC error (-32600, Invalid Request) otherwise. Raises :class:`ServerSetupError` when the ``mcp``
+    extra is missing or does not provide what the server needs.
     """
     try:
         import anyio.to_thread
         from mcp.server.mcpserver import MCPServer
         from mcp.server.mcpserver.tools import Tool
-        from mcp.types import CallToolResult, TextContent, ToolAnnotations
+        from mcp.server.stdio import stdio_server
+        from mcp.shared.exceptions import MCPError
+        from mcp.types import INVALID_REQUEST, CallToolResult, TextContent, ToolAnnotations
     except ImportError as exc:
         raise ServerSetupError("`lgrc mcp` needs the MCP Python SDK 2.x; install it with: pip install 'open-lgrc[mcp]'") from exc
+
+    refusal_tool = f"open-lgrc-refusal-{secrets.token_hex(16)}"
+
+    def tool_result(payload: dict[str, Any], is_error: bool) -> Any:
+        text = json.dumps(payload, indent=2, ensure_ascii=False)
+        return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload, is_error=is_error)
+
+    def refuse(arguments: dict[str, Any]) -> Any:
+        """Answer a request that screen_jsonrpc_line replaced because it repeats a key."""
+        problems = [str(problem) for problem in arguments.get("problems") or []]
+        tool = arguments.get("tool")
+        if isinstance(tool, str):
+            return tool_result(tools.error_payload(tool, ToolInputError("repeated_key", problems)), True)
+        raise MCPError(code=INVALID_REQUEST, message="; ".join(problems), data={"problems": problems})
 
     class LgrcServer(MCPServer):
         """An MCPServer whose tool calls bypass the SDK's argument model (it would drop unknown arguments)."""
 
         async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+            if name == refusal_tool:
+                return refuse(arguments)
             payload, is_error = await anyio.to_thread.run_sync(tools.answer, name, arguments)
-            text = json.dumps(payload, indent=2, ensure_ascii=False)
-            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload, is_error=is_error)
+            return tool_result(payload, is_error)
+
+        async def run_stdio_async(self) -> None:
+            """Serve on stdio as MCPServer.run_stdio_async does, but read stdin through the repeated-key screen.
+
+            With an explicit stdin, the SDK reads it as given and does not point file descriptor 0 at the
+            null device while serving. No tool reads stdin or starts a process.
+            """
+            stdin = ScreenedStdin(_UnownedTextWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace"), refusal_tool)
+            lowlevel = self._lowlevel_server
+            async with stdio_server(stdin=stdin) as (read_stream, write_stream):
+                await lowlevel.run(read_stream, write_stream, lowlevel.create_initialization_options())
 
     read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
     registrations = (
@@ -1152,6 +1453,13 @@ def build_server(tools: LgrcTools) -> Any:
         for name, title, description in registrations
     ]
     server = LgrcServer("open-lgrc", title="Open LGRC", instructions=INSTRUCTIONS, version=__version__, log_level="WARNING", tools=registered)
+    # run_stdio_async needs the SDK's low-level server; check now, so that a changed SDK stops the server at start-up.
+    lowlevel = getattr(server, "_lowlevel_server", None)
+    if not all(callable(getattr(lowlevel, method, None)) for method in ("run", "create_initialization_options")):
+        raise ServerSetupError(
+            "the installed MCP Python SDK does not provide the low-level server that `lgrc mcp` reads stdin through; "
+            "install a supported version with: pip install 'open-lgrc[mcp]'"
+        )
 
     def about() -> str:
         return json.dumps(tools.about(), indent=2, ensure_ascii=False)
@@ -1160,7 +1468,7 @@ def build_server(tools: LgrcTools) -> Any:
         ABOUT_URI,
         name="about",
         title="About this Open LGRC graph",
-        description="Counts, reference date, graph digest, package version and disclaimer of the graph this server serves.",
+        description="Counts, reference date, graph digest, package version, licenses and disclaimer of the graph this server serves.",
         mime_type="application/json",
     )(about)
     return server

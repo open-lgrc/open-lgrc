@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import importlib
+import io
 import json
 import logging
 import math
@@ -10,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -18,13 +20,19 @@ from jsonschema import Draft202012Validator, FormatChecker
 from conftest import REF_DATE, ROOT, read_yaml, write_yaml
 from open_lgrc import __version__, cli
 from open_lgrc.constants import AI_RISK_TIERS, APPETITES, DOMAINS, SCHEMA_VERSION, Layout
-from open_lgrc.engine import DEFAULT_APPETITE, NEXUS_KINDS, _review_status, evaluate
+from open_lgrc.engine import DEFAULT_APPETITE, NEXUS_KINDS, evaluate, review_status
 from open_lgrc.engine import context_problems as engine_context_problems
+from open_lgrc.jurisdictions import jurisdiction_matches
 from open_lgrc.mcp_server import (
+    ATTRIBUTION,
+    CONTENT_LICENSE,
     DISCLAIMER,
+    LICENSES,
+    REPEATED_KEY_LIMIT,
     TOOL_ARGUMENTS,
     TOOL_NAMES,
     LgrcTools,
+    ScreenedStdin,
     ServerSetupError,
     ToolInputError,
     build_server,
@@ -32,6 +40,7 @@ from open_lgrc.mcp_server import (
     cmd_mcp,
     find_schemas_dir,
     load_tools,
+    screen_jsonrpc_line,
     suggest,
 )
 
@@ -39,11 +48,22 @@ GRAPH = ROOT / Layout.DIST_GRAPH
 OVERLAY = ROOT / "examples/overlays/org-overlay.example.yaml"
 EVAL = ROOT / "evals/eval.saas-llm-eu-il.yaml"
 PAIR = ["priv.data-minimization", "ai.bias-monitoring"]
-ENVELOPE = {"tool", "package_version", "graph_digest", "graph_schema_version", "reference_date", "disclaimer"}
+ENVELOPE = {"tool", "package_version", "graph_digest", "graph_schema_version", "reference_date", "disclaimer", "content_license", "attribution"}
+# Python refuses to convert integer text longer than this (0: no limit, as before Python 3.10.7); so does the MCP SDK.
+INT_DIGIT_LIMIT = sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 0
+# The evaluation date on which ai.bias-monitoring is upcoming: its AI Act anchor (Article 10(5)) applies from 2026-08-02.
+BEFORE_ART_10_5 = "2026-06-01"
 
 
 def schema(name: str) -> dict:
     return json.loads((ROOT / "schemas" / f"{name}.schema.json").read_text())
+
+
+def response_errors(evaluation: dict) -> list[str]:
+    """Problems of an evaluation against the response part of schemas/mcp-query.schema.json."""
+    contract = schema("mcp-query")
+    validator = Draft202012Validator({"$schema": contract["$schema"], **contract["properties"]["response"]}, format_checker=FormatChecker())
+    return [f"{list(error.absolute_path)}: {error.message}" for error in validator.iter_errors(evaluation)]
 
 
 def hr_context() -> dict:
@@ -171,7 +191,8 @@ def test_vocabulary_lists_the_exact_ids_agents_must_use(tools, baseline):
     assert vocabulary["actor_roles"] == baseline["taxonomy"]["actor_roles"] == schema("principle")["$defs"]["actorRole"]["enum"]
     assert vocabulary["nexus_kinds"] == list(NEXUS_KINDS)
     assert "DE" in vocabulary["jurisdictions"]["blocs"]["EU"]
-    assert vocabulary["jurisdictions"]["federal_prefixes"] == ["US", "CA"]
+    # federal_prefixes no longer decide matching, so the vocabulary does not offer them.
+    assert set(vocabulary["jurisdictions"]) == {"code_format", "aliases", "covered", "wildcard", "blocs", "matching", "coverage"}
     assert vocabulary["risk_appetites"] == list(APPETITES)
     assert vocabulary["domains"] == list(DOMAINS)
     assert vocabulary["ai_risk_tiers"] == list(AI_RISK_TIERS)
@@ -198,18 +219,22 @@ def test_vocabulary_lists_the_covered_jurisdictions_and_the_aliases(bare_tools):
     covered = jurisdictions["covered"]
     assert {"GB", "IL", "US", "DE", "GR", "NO"} <= set(covered)  # NO through the EEA
     assert not {"UK", "EL", "CA", "EU", "EEA"} & set(covered)
-    assert jurisdictions["covered_subdivisions_of"] == ["US"]
+    assert "subdivision of a covered country is covered too" in jurisdictions["coverage"]
+    assert "DE-BY matches EU and EEA" in jurisdictions["matching"]
 
     def notices(code: str) -> list[str]:
         context = {"as_of_date": "2026-12-15", "jurisdictions": [code], "actor_roles": ["controller"], "triggers": ["personal_data_collection"]}
         return bare_tools.evaluate_context(context)["evaluation"]["jurisdiction_notices"]
 
-    # The list says what the engine says: no notice for a covered code, a notice for any other.
-    for code in [*covered, "US-CA"]:
+    # The list says what the engine says: no notice for a covered code or a subdivision of one, a notice for any other.
+    for code in [*covered, "US-CA", "GB-SCT", "DE-BY", "NO-03"]:
         assert not any(notice.startswith("No principle in this graph is scoped to") for notice in notices(code)), code
-    for code in ("JP", "CA", "CA-ON", "GB-SCT"):
+        assert bare_tools.is_covered(code), code
+    for code in ("JP", "CA", "CA-ON", "JP-13"):
         expected = f"No principle in this graph is scoped to {code}; an empty result for {code} does not mean there are no obligations there"
         assert expected in notices(code), code
+        assert not bare_tools.is_covered(code), code
+    assert "context.jurisdictions: 'UK-SCT' was read as 'GB-SCT' (ISO 3166-2)" in notices("UK-SCT")
 
 
 # Envelope and determinism ----------------------------------------------------------------------------
@@ -231,6 +256,8 @@ def test_every_tool_result_carries_version_digest_and_disclaimer(tools):
         assert result["graph_digest"] == digest
         assert result["graph_schema_version"] == SCHEMA_VERSION
         assert result["disclaimer"] == "Informational only, not legal advice. Verify against the cited official texts."
+        assert result["content_license"] == "CC-BY-4.0"
+        assert result["attribution"] == "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc"
 
 
 def test_refusals_carry_the_same_envelope(tools):
@@ -241,6 +268,20 @@ def test_refusals_carry_the_same_envelope(tools):
     assert payload["problems"] == info.value.problems
     assert payload["package_version"] == __version__
     assert payload["graph_digest"] == tools.graph.digest and payload["disclaimer"] == DISCLAIMER
+    assert (payload["content_license"], payload["attribution"]) == (CONTENT_LICENSE, ATTRIBUTION)
+
+
+def test_the_license_fields_state_the_maintainers_licensing(tools):
+    # Principles, conflicts, evals and the compiled graph: CC BY 4.0; sources, taxonomies, examples: CC0; code: Apache-2.0.
+    assert CONTENT_LICENSE == "CC-BY-4.0"
+    assert ATTRIBUTION == "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc"
+    assert LICENSES == {"code_and_schemas": "Apache-2.0", "principles_conflicts_evals": "CC-BY-4.0", "sources_taxonomy_examples": "CC0-1.0"}
+    reuse = (ROOT / "REUSE.toml").read_text(encoding="utf-8")
+    for line in ('SPDX-License-Identifier = "Apache-2.0"', 'SPDX-License-Identifier = "CC-BY-4.0"', 'SPDX-License-Identifier = "CC0-1.0"'):
+        assert line in reuse
+    assert '"library/principles/**", "library/conflicts/**", "evals/**", "dist/**"' in reuse  # the graph the answers come from
+    about = tools.about()
+    assert about["licenses"] == LICENSES and about["attribution"] == ATTRIBUTION
 
 
 def test_results_are_deterministic_and_do_not_expose_the_loaded_graph(tools):
@@ -260,17 +301,74 @@ def test_evaluate_context_returns_the_engine_answer_unchanged(tools):
     assert result["evaluation"]["escalation_required"] is True
     assert result["as_of_date_source"] == "context"
     assert result["overlay"]["digest"] == "sha256:" + hashlib.sha256(OVERLAY.read_bytes()).hexdigest()
-    contract = schema("mcp-query")
-    response_schema = {"$schema": contract["$schema"], **contract["properties"]["response"]}
-    errors = list(Draft202012Validator(response_schema, format_checker=FormatChecker()).iter_errors(result["evaluation"]))
-    assert not errors, [e.message for e in errors]
+    assert not response_errors(result["evaluation"])
 
 
-def test_evaluate_context_matches_the_cli_byte_for_byte(tools, capsys):
-    code = cli.main(["evaluate", "--graph", str(GRAPH), "--context", str(EVAL), "--overlay", str(OVERLAY), "--system-id", "hr-screening-ai"])
-    assert code == 0
+def _without_nexus(context: dict) -> dict:
+    return {key: value for key, value in context.items() if key != "jurisdiction_nexus"}
+
+
+# (context, system_id, with the overlay): golden evals, upcoming principles and conflicts, undetermined ones, aliases.
+EVALUATION_CASES = {
+    **{
+        path.stem: (read_yaml(path)["system_context"], read_yaml(path).get("system_id"), "overlay_ref" in read_yaml(path))
+        for path in sorted((ROOT / "evals").glob("*.yaml"))
+    },
+    "upcoming principle and conflict": ({**hr_context(), "as_of_date": BEFORE_ART_10_5}, "hr-screening-ai", True),
+    "two upcoming principles": ({**hr_context(), "as_of_date": "2024-06-01"}, "hr-screening-ai", True),
+    "upcoming and undetermined": (_without_nexus({**hr_context(), "as_of_date": BEFORE_ART_10_5}), None, False),
+    "no as_of_date": ({key: value for key, value in hr_context().items() if key != "as_of_date"}, "hr-screening-ai", True),
+    "aliases and a subdivision": ({**_without_nexus(hr_context()), "jurisdictions": ["UK", "EL", "DE-BY", "JP"]}, None, False),
+}
+
+
+@pytest.mark.parametrize(("context", "system_id", "with_overlay"), EVALUATION_CASES.values(), ids=EVALUATION_CASES)
+def test_the_evaluation_is_the_engine_output_unchanged_and_valid_against_the_response_schema(tools, bare_tools, context, system_id, with_overlay):
+    server = tools if with_overlay else bare_tools
+    evaluation = server.evaluate_context(context, system_id)["evaluation"]
+    overlay = read_yaml(OVERLAY) if with_overlay else None
+    expected = evaluate(cli.load_graph(GRAPH), context, overlay=overlay, system_id=system_id, default_as_of=REF_DATE)
+    # Equal as values and as JSON text: the same fields, in the same order, with nothing added, dropped or renamed.
+    assert json.dumps(evaluation) == json.dumps(expected)
+    assert {"upcoming_principles", "upcoming_conflicts"} <= set(evaluation)
+    assert not response_errors(evaluation)
+
+
+def test_upcoming_principles_and_conflicts_reach_the_agent_unchanged(tools, bare_tools):
+    evaluation = tools.evaluate_context({**hr_context(), "as_of_date": BEFORE_ART_10_5}, "hr-screening-ai")["evaluation"]
+    assert evaluation["upcoming_principles"] == [
+        {"principle_id": "ai.bias-monitoring", "applies_from": "2026-08-02", "needs_more_information": False}
+    ]
+    assert evaluation["upcoming_conflicts"] == [{"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-08-02"}]
+    assert "ai.bias-monitoring" not in evaluation["matched_principles"]
+    assert evaluation["needs_more_information"] is False
+    assert "ai.bias-monitoring" in evaluation["principle_review"]  # its review status comes with it
+    # Without nexus data the upcoming principle carries its own needs_more_information; the top-level flag follows only
+    # the principles undetermined on the evaluation date, and here there are none.
+    context = {
+        "as_of_date": BEFORE_ART_10_5,
+        "jurisdictions": ["DE"],
+        "actor_roles": ["controller", "ai_provider"],
+        "triggers": ["high_risk_ai_deployment", "bias_testing", "special_category_data"],
+        "ai_risk_tier": "high",
+    }
+    undetermined = bare_tools.evaluate_context(context)["evaluation"]
+    assert undetermined["upcoming_principles"] == [
+        {"principle_id": "ai.bias-monitoring", "applies_from": "2026-08-02", "needs_more_information": True}
+    ]
+    assert (undetermined["unknown_nexus_principles"], undetermined["unknown_threshold_principles"]) == ([], [])
+    assert undetermined["needs_more_information"] is False
+
+
+@pytest.mark.parametrize("as_of_date", [REF_DATE.isoformat(), BEFORE_ART_10_5], ids=["reference date", "upcoming"])
+def test_evaluate_context_matches_the_cli_byte_for_byte(tools, capsys, tmp_path, as_of_date):
+    context = {**hr_context(), "as_of_date": as_of_date}
+    context_path = tmp_path / "context.json"
+    context_path.write_text(json.dumps(context), encoding="utf-8")
+    command = ["evaluate", "--graph", str(GRAPH), "--context", str(context_path), "--overlay", str(OVERLAY), "--system-id", "hr-screening-ai"]
+    assert cli.main(command) == 0
     printed = capsys.readouterr().out
-    evaluation = tools.evaluate_context(hr_context(), "hr-screening-ai")["evaluation"]
+    evaluation = tools.evaluate_context(context, "hr-screening-ai")["evaluation"]
     assert printed == json.dumps(evaluation, indent=2, ensure_ascii=False) + "\n"
 
 
@@ -458,8 +556,8 @@ def test_review_status_comes_with_every_principle(tools):
     assert all(review["verified"] is False for review in evaluation["principle_review"].values())
     for row in tools.list_principles()["principles"]:
         review = {key: row[key] for key in ("maturity", "review_method", "ai_assisted", "verified")}
-        assert review == _review_status(tools.graph.principles[row["id"]]), row["id"]
-    assert tools.get_principle("ai.bias-monitoring")["verification"] == _review_status(tools.graph.principles["ai.bias-monitoring"])
+        assert review == review_status(tools.graph.principles[row["id"]]), row["id"]
+    assert tools.get_principle("ai.bias-monitoring")["verification"] == review_status(tools.graph.principles["ai.bias-monitoring"])
 
 
 ENGINE_REFUSALS = {
@@ -620,8 +718,17 @@ def test_list_principles_filters_like_the_engine(tools, baseline):
     assert ids(domain="privacy") == ["priv.data-minimization", "priv.il-sensitive-minimization"]
     assert ids(jurisdiction="DE") == ["ai.bias-monitoring", "priv.data-minimization"]  # EEA-scoped principles cover DE
     assert ids(jurisdiction="US-CA") == ["ets.sanctions-50pct-screening"]  # US-scoped principles cover US-CA
+    assert ids(jurisdiction="DE-BY") == ids(jurisdiction="DE")  # every subdivision rolls up to its country and its blocs
+    assert ids(jurisdiction="GB-SCT") == ["priv.data-minimization"]
     assert ids(domain="privacy", jurisdiction="IL") == ["priv.il-sensitive-minimization"]
     assert ids(jurisdiction="GLOBAL") == []
+    for code in ("DE", "DE-BY", "US-CA", "GB-SCT", "EU"):  # the filter is the engine's own test
+        expected = [
+            pid
+            for pid, p in sorted(tools.graph.principles.items())
+            if jurisdiction_matches(p["applicability"]["jurisdictions"], [code], tools.graph.hierarchy)
+        ]
+        assert ids(jurisdiction=code) == expected, code
 
 
 def test_list_principles_reads_aliases_and_flags_uncovered_codes(tools):
@@ -635,6 +742,14 @@ def test_list_principles_reads_aliases_and_flags_uncovered_codes(tools):
     assert listing("JP") == ([], ["No principle in this graph is scoped to JP; an empty result for JP does not mean there are no obligations there"])
     assert listing("GLOBAL") == ([], [])
     assert tools.list_principles(jurisdiction="UK")["filters"] == {"domain": None, "jurisdiction": "UK"}
+    # An alias as the country of a subdivision is read the way the engine reads it, with the engine's notice.
+    assert listing("UK-SCT") == (["priv.data-minimization"], ["jurisdiction: 'UK-SCT' was read as 'GB-SCT' (ISO 3166-2)"])
+    engine_notices = tools.evaluate_context({**_without_nexus(hr_context()), "jurisdictions": ["UK-SCT"]})["evaluation"]["jurisdiction_notices"]
+    assert "context.jurisdictions: 'UK-SCT' was read as 'GB-SCT' (ISO 3166-2)" in engine_notices
+    assert listing("JP-13") == (
+        [],
+        ["No principle in this graph is scoped to JP-13; an empty result for JP-13 does not mean there are no obligations there"],
+    )
 
 
 def test_list_principles_rejects_unknown_filters_with_suggestions(tools):
@@ -744,12 +859,51 @@ def test_object_and_array_arguments_sent_as_json_text_are_decoded_and_said_so(to
     conflicts, is_error = tools.answer("lgrc_check_conflict", {"principle_ids": json.dumps(PAIR)})
     assert is_error is False and conflicts["principle_ids"] == PAIR
     assert conflicts["notes"][0].startswith("principle_ids was sent as a string holding JSON text")
-    # Only JSON text of the declared type is decoded, and a repeated key is refused, not resolved.
-    repeated_key = json.dumps(hr_context())[:-1] + ', "risk_appetite": "pragmatic"}'
-    for text in (repeated_key, json.dumps(["DE"]), "DE, IL"):
+    # Only JSON text of the declared type is decoded.
+    for text in (json.dumps(["DE"]), "DE, IL", '{"jurisdictions": ["DE"], "jurisdictions": ["IL"]'):
         assert refusal(tools, "lgrc_evaluate_context", {"context": text})["problems"] == ["context must be a JSON object, not a string"]
     # String arguments are never decoded: the JSON text for null stays the string 'null'.
     assert refusal(tools, "lgrc_get_principle", {"principle_id": "null"})["error"] == "unknown_id"
+
+
+def test_json_text_that_repeats_a_key_is_refused_with_the_key_and_where_it_repeats(tools):
+    # Decoding would keep the last value of a repeated key, so risk_appetite would silently become pragmatic.
+    repeated = json.dumps(hr_context())[:-1] + ', "risk_appetite": "pragmatic"}'
+    payload = refusal(tools, "lgrc_evaluate_context", {"context": repeated, "system_id": "hr-screening-ai"})
+    assert (payload["error"], payload["problems"]) == (
+        "invalid_context",
+        ["context: the JSON text repeats the key 'risk_appetite'; send each key once"],
+    )
+    # Nested objects and arrays give the path, and every other problem of the call is reported too.
+    nested = (
+        '{"jurisdictions": ["DE"], "actor_roles": ["controller"], "triggers": ["bias_testing"], '
+        '"domain_overrides": {"privacy": "balanced", "privacy": "conservative"}, "data_flows": [{"from": "IL", "to": "DE", "to": "US"}]}'
+    )
+    payload = refusal(tools, "lgrc_evaluate_context", {"context": nested, "system_id": "hr-screening", "systemId": "x"})
+    assert payload["error"] == "invalid_argument"
+    assert payload["problems"] == [
+        "unexpected argument 'systemId'; did you mean 'system_id'? (lgrc_evaluate_context takes context, system_id)",
+        "context: the JSON text repeats the key 'privacy' in context.domain_overrides; send each key once",
+        "context: the JSON text repeats the key 'to' in context.data_flows[0]; send each key once",
+        "system_id: unknown system 'hr-screening' in overlay 'Acme AI SaaS Ltd.'; did you mean 'hr-screening-ai'?",
+    ]
+    payload = refusal(tools, "lgrc_check_conflict", {"principle_ids": '["priv.data-minimization", {"id": "a", "id": "b"}]'})
+    assert (payload["error"], payload["problems"]) == (
+        "invalid_argument",
+        ["principle_ids: the JSON text repeats the key 'id' in principle_ids[1]; send each key once"],
+    )
+    # An escaped key is the same key: "a" is "a".
+    payload = refusal(tools, "lgrc_evaluate_context", {"context": '{"jurisdictions": ["DE"], "\\u006aurisdictions": ["IL"]}'})
+    assert payload["problems"] == ["context: the JSON text repeats the key 'jurisdictions'; send each key once"]
+    # A key that is not a plain name is quoted in the path, and the list of repeated keys is capped.
+    many = "{" + ", ".join(f'"k{i}": {{"a b": 1, "a b": 2}}' for i in range(REPEATED_KEY_LIMIT + 2)) + "}"
+    problems = refusal(tools, "lgrc_evaluate_context", {"context": many})["problems"]
+    assert problems[0] == "context: the JSON text repeats the key 'a b' in context.k0; send each key once"
+    assert problems[REPEATED_KEY_LIMIT:] == ["and 2 more repeated keys; send each key once"]
+    weird = '{"x y": {"z": 1, "z": 2}}'
+    assert refusal(tools, "lgrc_evaluate_context", {"context": weird})["problems"] == [
+        "context: the JSON text repeats the key 'z' in context['x y']; send each key once"
+    ]
 
 
 def test_a_defect_is_enveloped_without_its_details(tools, caplog, monkeypatch):
@@ -986,98 +1140,436 @@ def test_end_to_end_over_stdio_with_the_sdk_client(tmp_path):
     )
     log_path = tmp_path / "server-stderr.log"
     arguments = {"context": hr_context(), "system_id": "hr-screening-ai"}
+    upcoming_context = {**hr_context(), "as_of_date": BEFORE_ART_10_5}
 
     async def scenario():
         with anyio.fail_after(60), log_path.open("w") as errlog:
             async with Client(stdio_client(params, errlog=errlog)) as client:
                 listed = await client.list_tools()
-                result = await client.call_tool("lgrc_evaluate_context", arguments)
+                results = [
+                    await client.call_tool("lgrc_evaluate_context", arguments),
+                    await client.call_tool("lgrc_evaluate_context", {"context": upcoming_context, "system_id": "hr-screening-ai"}),
+                ]
                 refusals = [
                     await client.call_tool("lgrc_evaluate_context", {"context": hr_context(), "systemId": "hr-screening-ai"}),
                     await client.call_tool("lgrc_evaluate_context", {"context": hr_context(), "system_id": "null"}),
                     await client.call_tool("lgrc_get_principle", {}),
                 ]
                 about = await client.read_resource("lgrc://about")
-        return listed, result, refusals, about
+        return listed, results, refusals, about
 
-    listed, result, refusals, about = anyio.run(scenario)
+    listed, results, refusals, about = anyio.run(scenario)
     server_log = log_path.read_text()
     assert [tool.name for tool in listed.tools] == list(TOOL_NAMES), server_log
     assert all(tool.input_schema["additionalProperties"] is False for tool in listed.tools)
-    assert result.is_error is False, (result.content, server_log)
-    payload = result.structured_content
+    graph, overlay = cli.load_graph(GRAPH), read_yaml(OVERLAY)
+    for result, context in zip(results, (hr_context(), upcoming_context), strict=True):
+        assert result.is_error is False, (result.content, server_log)
+        evaluation = result.structured_content["evaluation"]
+        # What the agent receives over the wire is the engine's output, field for field and in the same order.
+        expected = evaluate(graph, context, overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
+        assert json.dumps(evaluation) == json.dumps(json.loads(json.dumps(expected)))
+        assert not response_errors(evaluation)
+        assert json.loads(result.content[0].text) == result.structured_content
+    payload = results[0].structured_content
     assert payload["evaluation"]["escalation_required"] is True
     assert payload["evaluation"]["matched_conflicts"][0]["selected_paths"] == ["conservative-synthetic-only-hold"]
+    assert results[1].structured_content["evaluation"]["upcoming_conflicts"] == [
+        {"conflict_id": "conflict.priv-vs-ai-bias", "applies_from": "2026-08-02"}
+    ]
     assert payload["graph_digest"] == cli.load_graph(GRAPH).digest
     assert payload["package_version"] == __version__
+    assert (payload["content_license"], payload["attribution"]) == (CONTENT_LICENSE, ATTRIBUTION)
     for refused in refusals:
         assert refused.is_error is True, refused.content
+        assert ENVELOPE <= set(refused.structured_content)
         assert refused.structured_content["graph_digest"] == payload["graph_digest"]
         assert refused.structured_content["package_version"] == __version__
     assert [refused.structured_content["error"] for refused in refusals] == ["invalid_argument", "invalid_context", "invalid_argument"]
-    assert json.loads(about.contents[0].text)["graph_digest"] == payload["graph_digest"]
+    about_document = json.loads(about.contents[0].text)
+    assert about_document["graph_digest"] == payload["graph_digest"]
+    assert (about_document["licenses"], about_document["attribution"]) == (LICENSES, ATTRIBUTION)
     assert f"open-lgrc MCP server {__version__}: graph sha256:" in server_log
     assert f"schemas {ROOT / 'schemas'}" in server_log
 
 
-def raw_stdio_session(lines: list[str], log_path: Path, timeout: float = 60) -> dict[int, dict]:
-    """Send JSON-RPC lines to ``lgrc mcp`` one at a time and collect the answer to each request, by id."""
-    with log_path.open("w") as errlog:
-        process = subprocess.Popen(
-            [sys.executable, "-m", "open_lgrc", "mcp", "--graph", str(GRAPH)],
-            cwd=ROOT,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=errlog,
-            text=True,
-        )
-        answers: dict[int, dict] = {}
+INITIALIZE = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": "init",
+        "method": "initialize",
+        "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}},
+    }
+)
+INITIALIZED = json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-        def talk() -> None:
-            for line in lines:
+
+def tools_call(request_id, name: str, arguments_json: str) -> str:
+    """A tools/call request written by hand, so that its JSON can say what json.dumps never writes."""
+    return (
+        f'{{"jsonrpc": "2.0", "id": {json.dumps(request_id)}, "method": "tools/call", "params": {{"name": "{name}", "arguments": {arguments_json}}}}}'
+    )
+
+
+def raw_stdio_session(exchanges: list[tuple[str, object]], log_path: Path, overlay: Path | None = None, timeout: float = 60) -> list[dict]:
+    """Send lines to ``lgrc mcp`` one at a time and return every message the server wrote, in order.
+
+    Each exchange is (line, id): after sending the line, wait for the answer with that id, or for nothing
+    when the id is None. The session then ends at the end of stdin, and the server must exit with code 0.
+    """
+    command = [sys.executable, "-m", "open_lgrc", "mcp", "--graph", str(GRAPH)]
+    if overlay is not None:
+        command += ["--overlay", str(overlay)]
+    received: list[dict] = []
+    arrived = threading.Condition()
+    with log_path.open("w") as errlog:
+        process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errlog, text=True, encoding="utf-8")
+
+        def read() -> None:
+            for raw in process.stdout:
+                with arrived:
+                    received.append(json.loads(raw))
+                    arrived.notify_all()
+
+        reader = threading.Thread(target=read, daemon=True)
+        reader.start()
+        deadline = time.monotonic() + timeout
+        try:
+            for line, reply_id in exchanges:
                 process.stdin.write(line + "\n")
                 process.stdin.flush()
-                request_id = json.loads(line).get("id")
-                while request_id is not None:
-                    reply = process.stdout.readline()
-                    if not reply:
-                        return
-                    message = json.loads(reply)
-                    if message.get("id") == request_id:
-                        answers[request_id] = message
-                        break
-
-        worker = threading.Thread(target=talk, daemon=True)
-        worker.start()
-        worker.join(timeout)
-        finished = not worker.is_alive()
-        process.kill()
-        process.wait(timeout=10)
-    assert finished, f"the server did not answer within {timeout} s: {log_path.read_text()}"
-    return answers
+                if reply_id is None:
+                    continue
+                with arrived:
+                    answered = arrived.wait_for(
+                        lambda wanted=reply_id: any(message.get("id") == wanted and "method" not in message for message in received),
+                        timeout=max(0.0, deadline - time.monotonic()),
+                    )
+                assert answered, f"no answer to {reply_id!r} within {timeout} s: {log_path.read_text()}"
+            process.stdin.close()
+            assert process.wait(timeout=max(1.0, deadline - time.monotonic())) == 0, log_path.read_text()
+            reader.join(timeout=10)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+    return received
 
 
-def test_non_finite_json_numbers_sent_over_stdio_are_refused(tmp_path):
+def answer_to(received: list[dict], request_id) -> dict:
+    [message] = [message for message in received if message.get("id") == request_id and "method" not in message]
+    return message
+
+
+def test_protocol_level_failures_over_stdio_are_json_rpc_errors_and_numbers_are_read_as_the_sdk_reads_them(tmp_path):
     pytest.importorskip("mcp.server.mcpserver")
-    initialize = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}
-    lines = [
-        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": initialize}),
-        json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    context_with = {**hr_context(), "metrics": {"authorized_users_count": "__VALUE__"}}
+    literals = {2: "NaN", 3: "Infinity", 4: "-Infinity", 5: "1e400", 6: "-1e400", 7: "1" + "0" * 400, 8: "1e-400"}
+    exchanges = [(INITIALIZE, "init"), (INITIALIZED, None)]
+    for request_id, literal in literals.items():
+        arguments = json.dumps({"context": context_with}).replace('"__VALUE__"', literal)
+        exchanges.append((tools_call(request_id, "lgrc_evaluate_context", arguments), request_id))
+    exchanges += [
+        (tools_call(9, "lgrc_vocabulary", '"{}"'), 9),  # arguments that are not an object
+        (tools_call(10, "lgrc_vocabulary", "[]"), 10),
+        ('{"jsonrpc": "2.0", "id": 12, "method": "tools/call", "params": {"name": 5, "arguments": {}}}', 12),  # a name that is not a string
+        ('{"jsonrpc": "2.0", "id": 13, "method": "tools/call"}', 13),  # no params
+        ('{"jsonrpc": "2.0", "id": 14, "method": "lgrc/evaluate"}', 14),  # an unknown method
+        # No answer: a line that is not JSON and a request whose id is neither a string nor an integer.
+        ("this line is not JSON", None),
+        ('{"jsonrpc": "2.0", "id": 15.5, "method": "tools/call", "params": {"name": "lgrc_vocabulary", "arguments": {}}}', None),
     ]
-    literals = {2: ("NaN", "nan"), 3: ("Infinity", "inf"), 4: ("-Infinity", "-inf")}
-    for request_id, (literal, _) in literals.items():
-        context = {**hr_context(), "metrics": {"authorized_users_count": "__VALUE__"}}
-        call = {
-            "jsonrpc": "2.0",
-            "id": request_id,
-            "method": "tools/call",
-            "params": {"name": "lgrc_evaluate_context", "arguments": {"context": context}},
-        }
-        lines.append(json.dumps(call).replace('"__VALUE__"', literal))
-    answers = raw_stdio_session(lines, tmp_path / "server-stderr.log")
-    for request_id, (_, shown) in literals.items():
-        result = answers[request_id]["result"]
-        assert result["isError"] is True, result
+    if INT_DIGIT_LIMIT:  # nor an integer with more digits than Python converts, which the SDK cannot read
+        too_long = "1" * (INT_DIGIT_LIMIT + 1)
+        exchanges.append((tools_call(16, "lgrc_evaluate_context", json.dumps({"context": context_with}).replace('"__VALUE__"', too_long)), None))
+    exchanges.append((tools_call(11, "lgrc_vocabulary", "{}"), 11))
+    received = raw_stdio_session(exchanges, tmp_path / "server-stderr.log")
+    shown = {2: "nan", 3: "inf", 4: "-inf", 5: "inf", 6: "-inf"}  # a number beyond the float range arrives as infinity
+    for request_id, value in shown.items():
+        payload = answer_to(received, request_id)["result"]["structuredContent"]
+        assert payload["error"] == "invalid_context", payload
+        assert payload["problems"][0].startswith(f"context.metrics.authorized_users_count: {value} is not a finite number")
+    payload = answer_to(received, 7)["result"]["structuredContent"]
+    assert payload["problems"] == ["context.metrics.authorized_users_count: the value (1329 bits) is too large to evaluate; give a finite number"]
+    # A number too small for a float arrives as 0, and the server cannot tell it from 0: it evaluates it.
+    underflow = answer_to(received, 8)["result"]
+    assert underflow["isError"] is False
+    zero = {**hr_context(), "metrics": {"authorized_users_count": 0.0}}
+    assert underflow["structuredContent"]["evaluation"] == json.loads(json.dumps(evaluate(cli.load_graph(GRAPH), zero, default_as_of=REF_DATE)))
+    # The SDK refuses a call it cannot read itself, before the server sees it, with JSON-RPC errors and no detail.
+    for request_id in (9, 10, 12, 13):
+        assert answer_to(received, request_id)["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
+    assert answer_to(received, 14)["error"] == {"code": -32601, "message": "Method not found", "data": "lgrc/evaluate"}
+    assert answer_to(received, 11)["result"]["isError"] is False  # the lines that got no answer broke nothing
+    answered = sorted(str(message["id"]) for message in received if "method" not in message)
+    assert answered == sorted(["init", *map(str, literals), "9", "10", "11", "12", "13", "14"])
+
+
+def test_a_request_that_repeats_a_key_is_refused_over_stdio_never_run(tmp_path):
+    pytest.importorskip("mcp.server.mcpserver")
+    context = json.dumps(hr_context())
+    repeated_appetite = context[:-1] + ', "risk_appetite": "pragmatic"}'
+    early = INITIALIZE.replace('"id": "init"', '"id": "early"').replace(
+        '"protocolVersion": "2025-06-18"', '"protocolVersion": "1", "protocolVersion": "2025-06-18"'
+    )
+    exchanges = [
+        # Before initialization the SDK answers the refusal with its generic error; the problem is in the server's log.
+        (early, "early"),
+        (INITIALIZE, "init"),
+        (INITIALIZED, None),
+        # The SDK alone would keep system_id null and evaluate without the overlay system.
+        (tools_call(2, "lgrc_evaluate_context", f'{{"context": {context}, "system_id": "hr-screening-ai", "system_id": null}}'), 2),
+        (tools_call("three", "lgrc_evaluate_context", f'{{"context": {repeated_appetite}}}'), "three"),
+        # The tool is ambiguous: a JSON-RPC error.
+        ('{"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "lgrc_get_principle", "name": "lgrc_vocabulary"}}', 4),
+        # Not a tool call: a JSON-RPC error too.
+        ('{"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": "lgrc://about", "uri": "lgrc://about"}}', 5),
+        # No answer can reach a repeated id or a notification: both are dropped.
+        ('{"jsonrpc": "2.0", "id": 6, "id": 7, "method": "tools/call", "params": {"name": "lgrc_vocabulary", "arguments": {}}}', None),
+        ('{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 2, "requestId": 3}}', None),
+        # The session goes on.
+        (tools_call(8, "lgrc_evaluate_context", json.dumps({"context": hr_context(), "system_id": "hr-screening-ai"})), 8),
+    ]
+    received = raw_stdio_session(exchanges, tmp_path / "server-stderr.log", overlay=OVERLAY)
+    log = (tmp_path / "server-stderr.log").read_text()
+
+    def refusal_of(request_id) -> dict:
+        result = answer_to(received, request_id)["result"]
+        assert result["isError"] is True
+        assert json.loads(result["content"][0]["text"]) == result["structuredContent"]
         payload = result["structuredContent"]
-        assert payload["error"] == "invalid_context"
-        assert payload["problems"][0].startswith(f"context.metrics.authorized_users_count: {shown} is not a finite number")
+        assert ENVELOPE <= set(payload) and payload["error"] == "repeated_key"
+        return payload
+
+    assert answer_to(received, "early")["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
+    assert "Refused request 'early': the JSON-RPC message repeats the key 'protocolVersion' in params; send each key once" in log
+    payload = refusal_of(2)
+    assert payload["tool"] == "lgrc_evaluate_context"
+    assert payload["problems"] == ["the JSON-RPC message repeats the key 'system_id' in params.arguments; send each key once"]
+    assert "evaluation" not in payload
+    assert refusal_of("three")["problems"] == ["the JSON-RPC message repeats the key 'risk_appetite' in params.arguments.context; send each key once"]
+    for request_id, key in ((4, "name"), (5, "uri")):
+        problem = f"the JSON-RPC message repeats the key '{key}' in params; send each key once"
+        assert answer_to(received, request_id)["error"] == {"code": -32600, "message": problem, "data": {"problems": [problem]}}
+    assert not [message for message in received if message.get("id") in (6, 7)]
+    assert "Ignored a JSON-RPC message that cannot be answered: the JSON-RPC message repeats the key 'id' at its top level" in log
+    assert "repeats the key 'requestId' in params" in log
+    later = answer_to(received, 8)["result"]
+    assert later["isError"] is False
+    assert later["structuredContent"]["system_id"] == "hr-screening-ai"
+    assert not any("open-lgrc-refusal-" in json.dumps(message) for message in received), "the secret tool name never reaches the client"
+
+
+# Screening stdin for repeated keys, without a subprocess -----------------------------------------------------
+
+REFUSE = "open-lgrc-refusal-test"
+
+
+def screened(line: str) -> dict | None:
+    """The message the SDK would read for ``line``, or None when the line is dropped."""
+    out = screen_jsonrpc_line(line, REFUSE)
+    return None if out is None else json.loads(out)
+
+
+def test_a_line_without_repeated_keys_reaches_the_sdk_unchanged():
+    for line in (
+        INITIALIZE + "\n",
+        tools_call(2, "lgrc_evaluate_context", json.dumps({"context": hr_context()})),
+        '{"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "x", "arguments": {"a": NaN, "b": 1e400}}}',
+        '{"a": {"b": 1}, "c": {"b": 1}}',  # the same key in different objects is not repeated
+        "[1, 2]",
+    ):
+        assert screen_jsonrpc_line(line, REFUSE) is line
+
+
+@pytest.mark.parametrize(
+    ("line", "tool", "problems"),
+    [
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "lgrc_vocabulary", "arguments": {"a": 1, "a": 2}}}',
+            "lgrc_vocabulary",
+            ["the JSON-RPC message repeats the key 'a' in params.arguments; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "jsonrpc": "2.0", "id": "x", "method": "tools/call", "params": {"name": "t", "arguments": {}}}',
+            "t",
+            ["the JSON-RPC message repeats the key 'jsonrpc' at its top level; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", '
+            '"params": {"name": "t", "arguments": {"context": {"data_flows": [{"to": "DE", "to": "US"}]}}}}',
+            "t",
+            ["the JSON-RPC message repeats the key 'to' in params.arguments.context.data_flows[0]; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "t", "arguments": {"a b": {"c": 1, "\\u0063": 2}}}}',
+            "t",
+            ["the JSON-RPC message repeats the key 'c' in params.arguments['a b']; send each key once"],
+        ),
+        # The tool cannot be told when the method, params or name repeats: the answer is a JSON-RPC error.
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "a", "name": "b"}}',
+            None,
+            ["the JSON-RPC message repeats the key 'name' in params; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "a"}, "params": {"name": "a"}}',
+            None,
+            ["the JSON-RPC message repeats the key 'params' at its top level; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "ping", "method": "tools/call", "params": {"name": "a"}}',
+            None,
+            ["the JSON-RPC message repeats the key 'method' at its top level; send each key once"],
+        ),
+        (
+            '{"jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": {"uri": "a", "uri": "b"}}',
+            None,
+            ["the JSON-RPC message repeats the key 'uri' in params; send each key once"],
+        ),
+    ],
+    ids=["arguments", "top level", "nested array", "quoted key and escaped duplicate", "name", "params", "method", "other method"],
+)
+def test_a_request_that_repeats_a_key_becomes_a_refusal_with_the_same_id(line, tool, problems):
+    message = screened(line)
+    assert message == {
+        "jsonrpc": "2.0",
+        "id": json.loads(line)["id"],
+        "method": "tools/call",
+        "params": {"name": REFUSE, "arguments": {"tool": tool, "problems": problems}},
+    }
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '{"jsonrpc": "2.0", "id": 1, "id": 2, "method": "ping"}',
+        '{"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 1, "requestId": 2}}',
+        '{"jsonrpc": "2.0", "id": 1, "result": {"a": 1, "a": 2}}',
+        '{"jsonrpc": "2.0", "id": true, "method": "ping", "x": 1, "x": 2}',
+        '{"jsonrpc": "2.0", "id": 1.5, "method": "ping", "x": 1, "x": 2}',
+        '{"jsonrpc": "2.0", "id": null, "method": "ping", "x": 1, "x": 2}',
+        pytest.param(
+            '{"jsonrpc": "2.0", "id": ' + "9" * (INT_DIGIT_LIMIT + 1) + ', "method": "ping", "x": 1, "x": 2}',
+            marks=pytest.mark.skipif(not INT_DIGIT_LIMIT, reason="this Python converts integer text of any length"),
+        ),
+        '[{"jsonrpc": "2.0", "id": 1, "method": "ping", "x": 1, "x": 2}]',
+        "not JSON",
+        "﻿{}",
+    ],
+    ids=["repeated id", "notification", "response", "boolean id", "float id", "null id", "long integer id", "batch", "not JSON", "BOM"],
+)
+def test_a_message_no_answer_can_reach_is_dropped_and_logged(line, caplog):
+    with caplog.at_level(logging.WARNING, logger="open_lgrc.mcp_server"):
+        assert screen_jsonrpc_line(line, REFUSE) is None
+    assert caplog.records, "a dropped message is logged to stderr"
+
+
+def test_the_screen_reads_every_line_the_sdk_can_read(caplog):
+    # Raw control characters, lone surrogates and long integers do not stop the screen from finding a repeated key.
+    for value in ('"a\tb"', '"\\ud800"', "1" + "0" * 4300):
+        line = '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "t", "arguments": {"v": ' + value + ', "k": 1, "k": 2}}}'
+        message = screened(line)
+        assert message is not None and message["params"]["arguments"]["problems"] == [
+            "the JSON-RPC message repeats the key 'k' in params.arguments; send each key once"
+        ], value
+    # The list is capped; a huge key is shortened.
+    keys = ", ".join(f'"k{i}": 1, "k{i}": 2' for i in range(REPEATED_KEY_LIMIT + 3))
+    problems = screened('{"jsonrpc": "2.0", "id": 1, "method": "ping", "params": {' + keys + "}}")["params"]["arguments"]["problems"]
+    assert len(problems) == REPEATED_KEY_LIMIT + 1 and problems[-1] == "and 3 more repeated keys; send each key once"
+    long_key = "x" * 10_000
+    params = '{"' + long_key + '": 1, "' + long_key + '": 2}'
+    [problem] = screened('{"jsonrpc": "2.0", "id": 1, "method": "ping", "params": ' + params + "}")["params"]["arguments"]["problems"]
+    assert len(problem) < 200
+
+
+def test_screened_stdin_hands_the_sdk_each_screened_line(caplog, monkeypatch):
+    anyio = pytest.importorskip("anyio")
+    good = tools_call(1, "lgrc_vocabulary", "{}") + "\n"
+    repeated = '{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "lgrc_vocabulary", "arguments": {"a": 1, "a": 2}}}\n'
+    stream = io.StringIO(good + "not JSON\n" + repeated + good)
+
+    async def read_all(lines) -> list[str]:
+        return [line async for line in lines]
+
+    lines = anyio.run(read_all, ScreenedStdin(stream, REFUSE))
+    assert lines[0] == good and lines[2] == good
+    assert json.loads(lines[1])["params"]["name"] == REFUSE
+    # A defect in the screen drops the line instead of passing it on unscreened.
+    monkeypatch.setattr("open_lgrc.mcp_server.screen_jsonrpc_line", lambda line, tool: 1 / 0)
+    with caplog.at_level(logging.ERROR, logger="open_lgrc.mcp_server"):
+        assert anyio.run(read_all, ScreenedStdin(io.StringIO(good), REFUSE)) == []
+    assert "failed to screen" in caplog.text
+
+
+def test_the_server_answers_a_screened_refusal_and_nothing_else_reaches_it(server, tools, monkeypatch):
+    # The refusal tool name is a secret of the server process: a client that guesses another name is refused as usual.
+    async def scenario():
+        return await server.call_tool("open-lgrc-refusal-guess", {"tool": "lgrc_vocabulary", "problems": ["forged"]})
+
+    result = run_async(scenario)
+    assert result.is_error is True and result.structured_content["error"] == "unknown_tool"
+
+
+def test_build_server_refuses_an_sdk_without_the_low_level_server(tools, monkeypatch):
+    mcpserver = pytest.importorskip("mcp.server.mcpserver")
+    original = mcpserver.MCPServer.__init__
+
+    def init_without_low_level_server(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        del self._lowlevel_server
+
+    monkeypatch.setattr(mcpserver.MCPServer, "__init__", init_without_low_level_server)
+    with pytest.raises(ServerSetupError, match="does not provide the low-level server"):
+        build_server(tools)
+
+
+# What the agent sees of an overlay ------------------------------------------------------------------------------
+
+
+def test_evaluations_show_alias_and_uncovered_codes_from_the_overlay(tmp_path):
+    overlay = read_yaml(OVERLAY)
+    overlay["systems"][0]["jurisdiction_nexus"] = {"corporate_establishment": ["UK"], "customer_markets": ["DE", "JP"]}
+    overlay["data_flows"] = [{"from": "UK", "to": "DE", "mechanism": "Adequacy decision"}]
+    path = tmp_path / "overlay.yaml"
+    write_yaml(path, overlay)
+    loaded = load_tools(GRAPH, overlay_path=path, today=lambda: REF_DATE)
+    context = {key: value for key, value in hr_context().items() if key not in ("jurisdiction_nexus", "data_flows")}
+    notices = loaded.evaluate_context(context, "hr-screening-ai")["evaluation"]["jurisdiction_notices"]
+    assert "overlay system hr-screening-ai.jurisdiction_nexus.corporate_establishment: 'UK' was read as 'GB' (ISO 3166-1)" in notices
+    assert "overlay.data_flows: 'UK' was read as 'GB' (ISO 3166-1)" in notices
+    assert "No principle in this graph is scoped to JP; an empty result for JP does not mean there are no obligations there" in notices
+    # Exceptions that do not apply are named with their principle and control, and the UUID they were approved for.
+    overlay["approved_exceptions"][0]["approved_for_uuid"] = "00000000-0000-5000-8000-000000000000"
+    write_yaml(path, overlay)
+    warnings = load_tools(GRAPH, overlay_path=path, today=lambda: REF_DATE).evaluate_context(context)["evaluation"]["exception_warnings"]
+    assert any("'priv.data-minimization'/'priv.min.retention-ttl' was approved for 00000000-0000-5000-8000-000000000000" in w for w in warnings)
+    # No tool answer carries the overlay's private fields: control mappings (implementation, owner, evidence),
+    # escalation contacts, an exception's rationale, compensating controls, approver and (while it applies) expiry date,
+    # data flow mechanisms, sectors and release information.
+    answers = [loaded.vocabulary(), loaded.evaluate_context(context, "hr-screening-ai"), loaded.evaluate_context(context), loaded.about()]
+    answers += [loaded.get_principle(pid) for pid in loaded.graph.principles] + [loaded.list_principles(), loaded.check_conflict(PAIR)]
+    everything = json.dumps(answers)
+    private = [
+        "Pydantic v2 strict ingress",
+        "platform-security@acme.example",
+        "repo://acme-internal",
+        "ciso@acme.example",
+        "Legacy audit-log archive",
+        "Encrypted at rest with restricted IAM",
+        "VP Legal & DPO",
+        "2027-06-30",
+        "Adequacy decision",
+        "b2b_saas",
+        "v0.1.0",
+    ]
+    assert [value for value in private if value in everything] == []
+
+
+def test_setup_refuses_a_graph_with_nan_or_infinity(tmp_path):
+    text = GRAPH.read_text(encoding="utf-8")
+    for constant in ("NaN", "Infinity"):
+        path = tmp_path / f"{constant}.json"
+        path.write_text(text.replace('"reference_date": "2026-12-15"', f'"reference_date": "2026-12-15", "x": {constant}', 1), encoding="utf-8")
+        with pytest.raises(ServerSetupError, match=f"is not a valid compiled graph: {constant} is not a JSON number"):
+            load_tools(path, schemas_dir=ROOT / "schemas")
