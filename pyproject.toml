@@ -7,8 +7,8 @@ name = "open-lgrc"
 version = "0.1.0"
 description = "Open LGRC: an open, source-grounded schema, knowledge library and reference engine for legal, governance, risk and compliance obligations."
 readme = "README.md"
-license = "Apache-2.0"
-license-files = ["LICENSE", "NOTICE"]
+license = "Apache-2.0 AND CC-BY-4.0 AND CC0-1.0"
+license-files = ["LICENSE", "NOTICE", "LICENSES/Apache-2.0.txt", "LICENSES/CC-BY-4.0.txt", "LICENSES/CC0-1.0.txt"]
 requires-python = ">=3.10"
 authors = [{ name = "Open LGRC contributors" }]
 keywords = [
@@ -80,7 +80,9 @@ include = [
     "tests/",
     "README.md",
     "LICENSE",
+    "LICENSES/",
     "NOTICE",
+    "REUSE.toml",
 ]
 
 [tool.pytest.ini_options]

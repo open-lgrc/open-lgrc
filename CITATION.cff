@@ -5,7 +5,10 @@ title: "Open LGRC: an open schema, knowledge library and reference engine for le
 authors:
   - name: "The Open LGRC contributors"
 repository-code: "https://github.com/open-lgrc/open-lgrc"
-license: Apache-2.0
+license:
+  - Apache-2.0
+  - CC-BY-4.0
+  - CC0-1.0
 version: 0.1.0
 keywords:
   - legal informatics

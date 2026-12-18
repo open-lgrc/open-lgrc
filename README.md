@@ -87,4 +87,4 @@ Please report a legal inaccuracy with the issue template of that name, and a sec
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+Code, schemas and documentation are licensed under the [Apache License 2.0](LICENSE). Principles, conflicts, golden evals and the compiled graph are licensed under [CC BY 4.0](LICENSES/CC-BY-4.0.txt); credit "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc". Source records, taxonomies and examples are dedicated to the public domain under [CC0 1.0](LICENSES/CC0-1.0.txt). [REUSE.toml](REUSE.toml) gives the license of every file, and [ADR 6](docs/adr/0006-separate-licenses-for-code-and-content.md) explains the choice. See also [NOTICE](NOTICE).

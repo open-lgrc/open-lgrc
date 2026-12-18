@@ -4,6 +4,12 @@ Copyright 2026 The Open LGRC contributors
 This product includes software, schemas and library content developed by
 the Open LGRC contributors (https://github.com/open-lgrc/open-lgrc).
 
+Code, schemas, tests and documentation are licensed under the Apache
+License 2.0. Principles, conflicts, golden evals and the compiled graph are
+licensed under CC BY 4.0. Source records, taxonomies and examples are
+dedicated to the public domain under CC0 1.0. REUSE.toml gives the license
+of every file, and the license texts are in LICENSES/.
+
 Third-party material:
 
 - CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 3.0,
