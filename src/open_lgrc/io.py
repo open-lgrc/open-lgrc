@@ -36,9 +36,14 @@ class _StrictSafeLoader(yaml.SafeLoader):
         return super().construct_mapping(node, deep=deep)
 
 
+def load_yaml_text(text: str) -> Any:
+    """Parse one YAML document from text, rejecting duplicate keys."""
+    return yaml.load(text, Loader=_StrictSafeLoader)  # noqa: S506 - strict SafeLoader subclass
+
+
 def load_yaml(path: Path) -> Any:
     """Load one YAML document, rejecting duplicate keys."""
-    return yaml.load(path.read_text(encoding="utf-8"), Loader=_StrictSafeLoader)  # noqa: S506 - strict SafeLoader subclass
+    return load_yaml_text(path.read_text(encoding="utf-8"))
 
 
 def load_json(path: Path) -> Any:
