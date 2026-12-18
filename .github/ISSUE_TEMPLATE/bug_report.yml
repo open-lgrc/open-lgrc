@@ -1,0 +1,33 @@
+name: Bug in the engine or CLI
+description: The validator, compiler, evaluator, CLI or MCP server behaves incorrectly.
+title: "[bug] <short description>"
+labels: ["bug", "triage"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: Commands, context file and output. Remove anything confidential.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: output of `lgrc --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: fail_open
+    attributes:
+      label: Could this make an obligation disappear or a guard pass when it should fail?
+      options: ["No", "Yes", "Not sure"]
+    validations:
+      required: true

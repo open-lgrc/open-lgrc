@@ -1,0 +1,45 @@
+name: Propose a principle or source
+description: Suggest a new obligation, authority or conflict for the library.
+title: "[content] <jurisdiction>: <short title>"
+labels: ["content-proposal", "triage"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Record type
+      options: [Source (official text), Principle (obligation, prohibition, permission or right), Conflict between principles]
+    validations:
+      required: true
+  - type: dropdown
+    id: domain
+    attributes:
+      label: Domain
+      options: [privacy, ai-governance, ip, commercial, corporate, ethics-trade-sanctions, other (needs a new domain)]
+    validations:
+      required: true
+  - type: input
+    id: jurisdiction
+    attributes:
+      label: Jurisdiction(s)
+      placeholder: e.g. EEA, UK, IL, US, US-CA
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: The rule in one or two sentences
+      description: Who must do what, when it applies, and any numeric threshold.
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Official sources
+      description: Links to the official texts and the exact provisions (article, section, paragraph).
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: A realistic scenario where this applies
+      description: Becomes the golden eval that keeps the principle honest.
