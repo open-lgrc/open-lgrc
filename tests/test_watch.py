@@ -1,18 +1,30 @@
 """Tests for the source-change watcher (``lgrc watch``).
 
 No test touches the network. Checks go through an injected fake fetcher; the fetch policy is
-exercised through a fake urllib opener and a patched resolver.
+exercised through a fake urllib opener, a patched resolver and local socket pairs.
+
+Workspaces are built in tmp_path. Only the two library contract tests read library/, and they check
+rules that every valid library must meet (its URLs pass the fetch policy, its watch configuration
+loads), not what the library contains today.
 """
 
 from __future__ import annotations
 
+import codecs
 import datetime as dt
 import email.message
 import hashlib
+import http.client
 import io
+import ipaddress
 import json
+import os
+import shutil
 import socket
+import ssl
 import sys
+import threading
+import types
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,16 +39,19 @@ HASH_A = "sha256:" + "a" * 64
 HASH_B = "sha256:" + "b" * 64
 PAGE_URL = "https://www.legislation.gov.uk/eur/2016/679/article/5"
 TODAY = dt.date(2026, 12, 18)
+TODAY_EPOCH = str(int(dt.datetime(2026, 12, 18, tzinfo=dt.timezone.utc).timestamp()))
 
 PAGE_V1 = "<html><body><nav>Menu</nav><div id='law'><p>Art. 5 text</p></div><footer>Generated 10:00</footer></body></html>"
 PAGE_V2 = PAGE_V1.replace("Art. 5 text", "Art. 5 amended text")
+CHALLENGE = "<html><body><h1>Please enable JavaScript and cookies to continue</h1></body></html>"
+CHALLENGE_TEXT = "Please enable JavaScript and cookies to continue"
 
 SOURCE_TEMPLATE = """id: "{sid}"
 schema_version: "0.1"
 type: "legislation"
 authority_level: "binding"
 issuer: "Test issuer"
-jurisdiction: "UK"
+jurisdiction: "GB"
 title: "Test source for the watcher"
 canonical_url: "{url}"
 effective_from: "2021-01-01"
@@ -73,6 +88,10 @@ def html_hash(markup: str, selector: str | None = None) -> str:
     return watch.content_hash("html_hash", markup.encode("utf-8"), "text/html; charset=utf-8", selector)
 
 
+class UnexpectedFetch(BaseException):
+    """An unplanned fetch. A BaseException, so the watcher cannot absorb it as a watch_error."""
+
+
 class FakeFetcher:
     """Returns (or raises) the queued responses in order and records every call."""
 
@@ -83,7 +102,7 @@ class FakeFetcher:
     def __call__(self, url, *, timeout, accept):
         self.calls.append((url, timeout, accept))
         if not self.responses:
-            raise AssertionError(f"unexpected fetch of {url}")
+            raise UnexpectedFetch(f"unexpected fetch of {url}")
         item = self.responses.pop(0)
         if isinstance(item, Exception):
             raise item
@@ -99,7 +118,7 @@ class Sleep:
 
 
 def run(root: Path, *responses, **kwargs):
-    """run_watch with a fake fetcher and no real sleeping; returns (exit code, stdout, fetcher)."""
+    """run_watch with a fake fetcher and no real sleeping; returns (exit code, stdout + stderr, fetcher)."""
     fetcher = FakeFetcher(*responses)
     out, err = io.StringIO(), io.StringIO()
     code = watch.run_watch(root, fetcher=fetcher, sleep=Sleep(), today=TODAY, stdout=out, stderr=err, **kwargs)
@@ -141,7 +160,8 @@ def test_selector_narrows_the_hash_to_the_selected_element():
     assert html_hash(PAGE_V1, "#law") != html_hash(PAGE_V2, "#law")
 
 
-def test_selector_html_equals_the_whole_page_rule():
+def test_selector_html_matches_the_whole_page_rule_on_a_well_formed_page():
+    """Only for well-formed markup: text after </html>, for example, is outside the html element."""
     assert html_hash(PAGE_V1, "html") == html_hash(PAGE_V1)
 
 
@@ -177,6 +197,38 @@ def test_charset_comes_from_bom_then_header_then_meta():
     meta = ('<meta charset="windows-1255">' + text).encode("cp1255")
     assert watch.content_hash("html_hash", meta, "text/html") == expected
     assert watch.content_hash("html_hash", b"\xef\xbb\xbf" + text.encode("utf-8"), "text/html; charset=iso-8859-1") == expected
+
+
+@pytest.mark.parametrize("label", ["base64", "hex", "zlib", "bz2", "rot13", "uu", "quopri", "undefined", "idna", "no-such-charset"])
+def test_a_charset_label_that_cannot_decode_text_is_ignored(label):
+    """Regression: these labels used to raise LookupError or UnicodeError out of the whole run."""
+    text = "<p>חוק הגנת הפרטיות</p>"
+    assert watch.decode_text(text.encode("utf-8"), f"text/html; charset={label}") == text
+    meta = f'<meta charset="{label}">' + text
+    assert watch.decode_text(meta.encode("utf-8"), "text/html") == meta
+
+
+def test_an_unusable_charset_parameter_falls_through_to_the_meta_charset():
+    text = '<meta charset="windows-1255"><p>חוק</p>'
+    assert watch.decode_text(text.encode("cp1255"), "text/html; charset=base64") == text
+
+
+def test_windows_only_codecs_are_ignored_on_every_platform():
+    """mbcs (alias ansi) decodes with the Windows code page, so it would make the hash depend on the OS."""
+
+    def search(name):
+        if name in ("mbcs", "ansi"):
+            return codecs.CodecInfo(name="mbcs", encode=codecs.latin_1_encode, decode=codecs.latin_1_decode)
+        return None
+
+    codecs.register(search)
+    try:
+        assert codecs.lookup("ansi").name == "mbcs"
+        text = "<p>חוק</p>"
+        for label in ("mbcs", "ansi"):
+            assert watch.decode_text(text.encode("utf-8"), f"text/html; charset={label}") == text
+    finally:
+        codecs.unregister(search)
 
 
 def test_html_feed_refuses_a_non_html_response():
@@ -236,6 +288,23 @@ def test_feed_refuses_dtds_non_feeds_empty_feeds_and_broken_xml(body, message):
         watch.content_hash("rss", body)
 
 
+def test_feed_entries_without_an_identifier_fail_closed():
+    """Regression: such entries all reduced to the line '|', so titles and descriptions could change unseen."""
+    v1 = b'<rss version="2.0"><channel><item><title>A</title><description>old</description></item><item><title>B</title></item></channel></rss>'
+    v2 = v1.replace(b"old", b"completely new text").replace(b"<title>A</title>", b"<title>Z</title>")
+    for body in (v1, v2):
+        with pytest.raises(watch.CanonicalizationError, match="entry 1 has no identifier"):
+            watch.content_hash("rss", body)
+
+
+def test_a_feed_without_any_date_fails_closed_and_a_partly_dated_feed_is_accepted():
+    undated = b'<rss version="2.0"><channel><item><guid>urn:a</guid></item><item><guid>urn:b</guid></item></channel></rss>'
+    with pytest.raises(watch.CanonicalizationError, match="no feed entry has a date"):
+        watch.content_hash("rss", undated)
+    partly = undated.replace(b"<guid>urn:a</guid>", b"<guid>urn:a</guid><pubDate>Mon, 05 Jan 2026</pubDate>")
+    assert watch.feed_canonical_lines(partly) == "urn:a|Mon, 05 Jan 2026\nurn:b|"
+
+
 def test_api_json_is_canonical_json():
     compact = watch.content_hash("api", b'{"b": [1, 2], "a": {"y": 1, "x": 2}}', "application/json")
     pretty = watch.content_hash("api", b'{\n  "a": {"x": 2, "y": 1},\n  "b": [1, 2]\n}', "application/json; charset=utf-8")
@@ -251,8 +320,60 @@ def test_api_refuses_ambiguous_or_invalid_json(body):
         watch.content_hash("api", body, "application/json")
 
 
-def test_api_without_json_uses_the_text_rule():
+def test_api_uses_the_xml_rule_for_xml_and_the_text_rule_for_html():
     assert watch.api_canonical(b"<law><title>Act</title><p>Text   here</p></law>", "application/xml") == "Act Text here"
+    assert watch.api_canonical(b"<html><body><p>Act</p><script>x()</script></body></html>", "text/html") == "Act"
+
+
+CLML = b"""<?xml version="1.0" encoding="UTF-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<Metadata><dc:title>UK GDPR</dc:title></Metadata>
+<P1group><Title>Principles relating to processing of personal data<CommentaryRef Ref="c123"/></Title>
+<P1><Pnumber>5</Pnumber><P1para><Text>Personal data shall be processed lawfully.</Text></P1para></P1></P1group>
+</Legislation>"""
+
+
+def test_api_xml_is_its_text_content_without_markup_or_attributes():
+    """Regression: html.parser read <Title> as RCDATA, so child markup and its attributes leaked into the hash."""
+    text = watch.api_canonical(CLML, "application/xml;charset=utf-8")
+    assert text == "UK GDPR Principles relating to processing of personal data 5 Personal data shall be processed lawfully."
+    baseline = watch.content_hash("api", CLML, "application/xml")
+    assert watch.content_hash("api", CLML.replace(b'Ref="c123"', b'Ref="c999"'), "application/xml") == baseline
+    assert watch.content_hash("api", CLML.replace(b"<Title>", b'<Title Status="Prospective">'), "application/xml") == baseline
+    assert watch.content_hash("api", CLML.replace(b"lawfully", b"fairly"), "application/xml") != baseline
+
+
+def test_api_xml_text_inside_cdata_is_watched():
+    """Regression: html.parser dropped CDATA sections, so a change inside one never moved the hash."""
+    v1 = b'<?xml version="1.0"?><law><title>Act</title><body><![CDATA[Clause 1: original <wording>]]></body></law>'
+    assert watch.api_canonical(v1, "application/xml") == "Act Clause 1: original <wording>"
+    assert watch.content_hash("api", v1, "application/xml") != watch.content_hash("api", v1.replace(b"original", b"AMENDED"), "application/xml")
+
+
+@pytest.mark.parametrize("content_type", ["application/xml", "text/xml; charset=utf-8", "application/atom+xml", "text/plain", None])
+def test_api_xml_is_recognized_by_media_type_or_xml_declaration(content_type):
+    # Under the HTML rule, the script element's content would be dropped or kept as raw markup.
+    body = b'<?xml version="1.0"?><law><title>Act</title><script>Text <b>here</b></script></law>'
+    assert watch.api_canonical(body, content_type) == "Act Text here"
+
+
+def test_api_xhtml_still_uses_the_html_rule():
+    body = b'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>Act</p><script>x()</script></body></html>'
+    assert watch.api_canonical(body, "application/xhtml+xml") == "Act"
+    assert watch.api_canonical(body, "text/html; charset=utf-8") == "Act"
+
+
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        (b'<?xml version="1.0"?><!DOCTYPE law [<!ENTITY a "x">]><law>&a;</law>', "DOCTYPE"),
+        (b'<?xml version="1.0"?><law><p>unclosed</law>', "invalid XML"),
+        (b'<?xml version="1.0"?><law><p id="only-attributes"/></law>', "no text content"),
+    ],
+)
+def test_api_xml_refuses_dtds_broken_xml_and_documents_without_text(body, message):
+    with pytest.raises(watch.CanonicalizationError, match=message):
+        watch.content_hash("api", body, "application/xml")
 
 
 def test_selector_is_refused_for_feed_types_other_than_html():
@@ -310,6 +431,18 @@ SPEC_VECTORS = [
         b"%PDF-1.7\n% test vector\n",
         "sha256:b1f48a19d6f97cd463b545695a7443edaecc5c6638693b4b3281b842f73e8d92",
     ),
+    (
+        "api",
+        "application/xml",
+        None,
+        b'<?xml version="1.0" encoding="UTF-8"?>\n'
+        b'<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation"><Title>Principles<CommentaryRef Ref="c1"/>'
+        b" of processing</Title>\n"
+        b'<P1 id="article-5"><Pnumber>5</Pnumber><Text><![CDATA[Personal data shall be processed <lawfully>.]]></Text></P1>'
+        b"<!-- editorial note --></Legislation>\n",
+        b"Principles of processing 5 Personal data shall be processed <lawfully>.",
+        "sha256:786ac07e3cf25a4f143eeb13fe9c02c52543f1452301a99ba29fcd700e8f282c",
+    ),
 ]
 
 
@@ -340,11 +473,13 @@ def test_spec_test_vectors(feed_type, content_type, selector, body, canonical, d
         "https://localhost./x",
         "https://api.localhost/x",
         "https://intranet/x",
+        "https://www.legislation.gov.uk./x",
         "https://printer.local/x",
         "https://metadata.google.internal/x",
         "https://user:secret@www.legislation.gov.uk/x",
         "https://www.legislation.gov.uk/a b",
         "https://www.legislation.gov.uk:0/x",
+        "https://www.gov.il/\ud800",
         "",
     ],
 )
@@ -359,6 +494,49 @@ def test_validate_url_accepts_every_url_in_the_library():
         urls = [doc["canonical_url"], doc["watch_feed"].get("url")] + [lang["url"] for lang in doc.get("languages", [])]
         for url in filter(None, urls):
             assert watch.validate_url(url), url
+
+
+HEBREW_URL = "https://www.gov.il/he/חוק?q=ק#א"
+HEBREW_WIRE = "https://www.gov.il/he/%D7%97%D7%95%D7%A7?q=%D7%A7#%D7%90"
+
+
+@pytest.mark.parametrize(
+    "url, wire",
+    [
+        (PAGE_URL, PAGE_URL),
+        ("https://www.legislation.gov.uk/a%20b?x=1&y=[2]", "https://www.legislation.gov.uk/a%20b?x=1&y=[2]"),
+        (HEBREW_URL, HEBREW_WIRE),
+        ("https://www.gov.il/a%20b/ק", "https://www.gov.il/a%20b/%D7%A7"),
+        ("https://bücher.example.org:8443/é", "https://xn--bcher-kva.example.org:8443/%C3%A9"),
+    ],
+)
+def test_ascii_url_percent_encodes_non_ascii_characters_and_keeps_ascii_urls(url, wire):
+    assert watch.ascii_url(url) == wire
+
+
+def test_a_non_ascii_url_is_requested_in_ascii_form():
+    """Regression: http.client could not encode the request line, and the error ended the whole run."""
+    opener = FakeOpener({HEBREW_WIRE: FakeHTTPResponse(b"<p>law</p>")})
+    result = watch.https_fetch(HEBREW_URL, opener=opener)
+    assert (result.url, result.final_url) == (HEBREW_URL, HEBREW_WIRE)
+    assert opener.requests[0].selector.isascii()
+
+
+def test_a_non_ascii_url_reaches_the_address_guard_through_the_real_opener(monkeypatch):
+    resolved, request_targets = [], []
+    real_putrequest = http.client.HTTPConnection.putrequest
+
+    def recording_putrequest(self, method, url, *args, **kwargs):
+        request_targets.append(url)
+        return real_putrequest(self, method, url, *args, **kwargs)
+
+    monkeypatch.setattr(http.client.HTTPConnection, "putrequest", recording_putrequest)
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **k: resolved.append(host) or _addrinfo("127.0.0.1")(host, port))
+    monkeypatch.setattr(socket, "create_connection", lambda *args, **kwargs: pytest.fail("connected without the address guard"))
+    with pytest.raises(watch.FetchError, match="non-public address"):
+        watch.https_fetch(HEBREW_URL, timeout=5)
+    assert request_targets == ["/he/%D7%97%D7%95%D7%A7?q=%D7%A7"]
+    assert resolved == ["www.gov.il"]
 
 
 @pytest.mark.parametrize(
@@ -377,19 +555,28 @@ def test_registrable_domain(host, domain):
 
 
 class FakeHTTPResponse:
-    """Enough of http.client.HTTPResponse for https_fetch; counts the bytes handed out."""
+    """Enough of http.client.HTTPResponse for https_fetch; counts the reads and the bytes handed out.
 
-    def __init__(self, body: bytes = b"", *, status: int = 200, headers: dict[str, str] | None = None, endless: bool = False):
+    ``drip`` caps the bytes returned per read, as a slow server would.
+    """
+
+    def __init__(self, body: bytes = b"", *, status: int = 200, headers: dict[str, str] | None = None, endless: bool = False, drip=None):
         self.status = status
         self.headers = email.message.Message()
         for key, value in (headers if headers is not None else {"Content-Type": "text/html; charset=utf-8"}).items():
             self.headers[key] = value
         self._body = io.BytesIO(body)
         self._endless = endless
+        self._drip = drip
         self.bytes_served = 0
+        self.reads = 0
 
-    def read(self, size: int = -1) -> bytes:
-        data = b"a" * size if self._endless else self._body.read(size)
+    def read1(self, size: int = -1) -> bytes:
+        self.reads += 1
+        if self._endless:
+            data = b"a" * size
+        else:
+            data = self._body.read(size if self._drip is None else min(size, self._drip))
         self.bytes_served += len(data)
         return data
 
@@ -418,6 +605,18 @@ class FakeOpener:
         return action
 
 
+class FakeClock:
+    """A monotonic clock that advances ``step`` seconds every time it is read."""
+
+    def __init__(self, step: float):
+        self.now = 1000.0
+        self.step = step
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+
 def redirect(url: str, location: str, code: int = 302) -> urllib.error.HTTPError:
     headers = email.message.Message()
     headers["Location"] = location
@@ -443,6 +642,8 @@ def test_redirects_within_the_registrable_domain_are_followed():
     "location, reason",
     [
         ("https://evil.example.com/x", "leaves europa.eu"),
+        ("https://evileuropa.eu/x", "leaves europa.eu"),
+        ("https://europa.eu.evil.example.org/x", "leaves europa.eu"),
         ("http://eur-lex.europa.eu/x", "only https"),
         ("https://10.0.0.1/x", "IP-literal"),
         ("https://localhost/x", "special-use"),
@@ -480,6 +681,67 @@ def test_declared_oversize_response_is_refused_before_reading():
     with pytest.raises(watch.FetchError, match="declares"):
         watch.https_fetch(PAGE_URL, opener=FakeOpener({PAGE_URL: response}))
     assert response.bytes_served == 0
+
+
+def test_the_deadline_is_checked_after_every_read_of_the_body(monkeypatch):
+    monkeypatch.setattr(watch, "time", types.SimpleNamespace(monotonic=FakeClock(step=1.0)))
+    dripping = FakeHTTPResponse(b"x" * 100, drip=1)
+    with pytest.raises(watch.FetchError, match=r"timed out after 5s while reading the response"):
+        watch.https_fetch(PAGE_URL, timeout=5, opener=FakeOpener({PAGE_URL: dripping}))
+    assert dripping.reads < 10
+
+
+def test_the_deadline_is_checked_before_every_request(monkeypatch):
+    monkeypatch.setattr(watch, "time", types.SimpleNamespace(monotonic=FakeClock(step=3.0)))
+    opener = FakeOpener({EURLEX: redirect(EURLEX, "/next"), "https://eur-lex.europa.eu/next": FakeHTTPResponse(b"<p>x</p>")})
+    with pytest.raises(watch.FetchError, match=r"timed out after 5s\Z"):
+        watch.https_fetch(EURLEX, timeout=5, opener=opener)
+    assert [request.full_url for request in opener.requests] == [EURLEX]
+
+
+def _socket_response(head_and_body: bytes, *, hold: threading.Event | None = None):
+    """A real http.client.HTTPResponse over a socket pair; the server writes, then waits for ``hold``."""
+    client, server = socket.socketpair()
+
+    def serve():
+        server.sendall(head_and_body)
+        if hold is not None:
+            hold.wait(10)
+        server.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    client.settimeout(2.0)
+    response = http.client.HTTPResponse(client, method="GET")
+    response.begin()
+    return response, client, thread
+
+
+def test_one_read_returns_what_has_arrived_instead_of_waiting_for_a_whole_chunk():
+    """Regression: read(64 KiB) kept calling recv until 64 KiB arrived, so a server sending one byte at a
+    time could hold a fetch for up to 65,536 socket timeouts."""
+    hold = threading.Event()
+    response, client, thread = _socket_response(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 10\r\n\r\na", hold=hold)
+    try:
+        # The deadline has passed: the only correct result is to stop after the first read returns.
+        with pytest.raises(watch.FetchError, match="while reading the response"):
+            watch._read_capped(response, watch.MAX_RESPONSE_BYTES, float("-inf"), PAGE_URL, 1.0)
+    finally:
+        hold.set()
+        thread.join()
+        response.close()
+        client.close()
+
+
+def test_a_response_shorter_than_its_content_length_is_a_fetch_error():
+    response, client, thread = _socket_response(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 10\r\n\r\nabc")
+    try:
+        with pytest.raises(watch.FetchError, match="7 bytes short of its Content-Length"):
+            watch._read_capped(response, watch.MAX_RESPONSE_BYTES, float("inf"), PAGE_URL, 1.0)
+    finally:
+        thread.join()
+        response.close()
+        client.close()
 
 
 def test_only_http_200_is_accepted():
@@ -527,6 +789,21 @@ def test_default_opener_has_no_redirect_cookie_proxy_auth_or_plain_http_handler(
     assert not any(isinstance(handler, forbidden) for handler in handlers)
 
 
+def test_tls_is_1_2_or_later_with_certificate_and_host_name_checks_even_where_the_platform_allows_less(monkeypatch):
+    real = ssl.create_default_context
+
+    def permissive(*args, **kwargs):
+        context = real(*args, **kwargs)
+        context.minimum_version = ssl.TLSVersion.MINIMUM_SUPPORTED
+        return context
+
+    monkeypatch.setattr(ssl, "create_default_context", permissive)
+    (handler,) = [handler for handler in watch.build_opener().handlers if isinstance(handler, urllib.request.HTTPSHandler)]
+    context = handler._context
+    assert context.minimum_version == ssl.TLSVersion.TLSv1_2
+    assert context.check_hostname is True and context.verify_mode == ssl.CERT_REQUIRED
+
+
 def _addrinfo(*addresses):
     return lambda host, port, *args, **kwargs: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, port)) for address in addresses]
 
@@ -547,9 +824,44 @@ def test_connections_go_to_the_address_that_was_checked(monkeypatch):
     assert connected == [("93.184.216.34", 443)]
 
 
+def test_the_real_opener_checks_every_address_before_connecting(monkeypatch):
+    """The guard is wired through a private http.client hook; this fails if that wiring stops working."""
+    resolved = []
+    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, *a, **k: resolved.append(host) or _addrinfo("127.0.0.1")(host, port))
+    monkeypatch.setattr(socket, "create_connection", lambda *args, **kwargs: pytest.fail("connected without the address guard"))
+    with pytest.raises(watch.FetchError, match=r"refused connection: the host resolves to a non-public address \(127\.0\.0\.1\)"):
+        watch.https_fetch(PAGE_URL, timeout=5)
+    assert resolved == ["www.legislation.gov.uk"]
+
+
+class LegacyIPv6Address(ipaddress.IPv6Address):
+    """An IPv4-mapped address as interpreters without the ipaddress fix judge it: by the IPv6 registry,
+    where ::ffff:0:0/96 is reserved and not global."""
+
+    is_global = property(lambda self: False)
+    is_reserved = property(lambda self: True)
+
+
+@pytest.mark.parametrize("legacy_ipaddress", [False, True], ids=["this-interpreter", "legacy-ipaddress"])
+def test_ipv4_mapped_addresses_are_judged_by_their_ipv4_address(monkeypatch, legacy_ipaddress):
+    if legacy_ipaddress:
+        real = ipaddress.ip_address
+        monkeypatch.setattr(ipaddress, "ip_address", lambda address: LegacyIPv6Address(address) if ":" in str(address) else real(address))
+    watch._require_public_address("::ffff:93.184.216.34")
+    for address in ("::ffff:127.0.0.1", "::ffff:10.0.0.7", "::ffff:169.254.169.254"):
+        with pytest.raises(watch.UnsafeURLError, match="non-public"):
+            watch._require_public_address(address)
+
+
 def test_refused_connection_becomes_a_fetch_error():
     opener = FakeOpener({PAGE_URL: watch.UnsafeURLError("the host resolves to a non-public address (10.0.0.7)")})
     with pytest.raises(watch.FetchError, match="non-public"):
+        watch.https_fetch(PAGE_URL, opener=opener)
+
+
+def test_value_errors_from_the_http_stack_become_fetch_errors():
+    opener = FakeOpener({PAGE_URL: UnicodeEncodeError("ascii", "ח", 0, 1, "ordinal not in range(128)")})
+    with pytest.raises(watch.FetchError, match="request failed"):
         watch.https_fetch(PAGE_URL, opener=opener)
 
 
@@ -606,10 +918,34 @@ def test_bot_challenge_page_is_a_watch_error_not_drift():
     assert result.outcome == "watch_error" and "matched no element" in result.detail
 
 
+def test_an_unexpected_fetcher_exception_is_a_watch_error():
+    result = watch.check_feed(feed(), FakeFetcher(RuntimeError("socket wrapper bug")), sleep=Sleep())
+    assert result.outcome == "watch_error" and "RuntimeError: socket wrapper bug" in result.detail
+
+
 def test_fetcher_receives_the_timeout_and_the_accept_header_of_the_feed_type():
     fetcher = FakeFetcher(page(PAGE_V1))
     watch.check_feed(feed(html_hash(PAGE_V1)), fetcher, timeout=7.5, sleep=Sleep())
     assert fetcher.calls == [(PAGE_URL, 7.5, watch.ACCEPT_HEADERS["html_hash"])]
+
+
+def test_an_unexpected_failure_while_canonicalizing_is_a_watch_error_and_the_run_goes_on(tmp_path, monkeypatch):
+    """Regression: an exception other than CanonicalizationError escaped observe() and ended the run."""
+    write_source(tmp_path, "a.odd.2024", content_hash=html_hash(PAGE_V1))
+    good = write_source(tmp_path, "b.good.2024", content_hash=html_hash(PAGE_V1))
+    real = watch.canonical_form
+
+    def failing_on_odd(feed_type, body, content_type=None, selector=None):
+        if b"odd" in body:
+            raise LookupError("'odd' is not a text encoding")
+        return real(feed_type, body, content_type, selector)
+
+    monkeypatch.setattr(watch, "canonical_form", failing_on_odd)
+    code, out, _ = run(tmp_path, page(PAGE_V1 + "<p>odd</p>"), page(PAGE_V1), update=True)
+    assert code == 3
+    assert "watch_error a.odd.2024" in out and "LookupError: 'odd' is not a text encoding" in out
+    assert "ok          b.good.2024" in out
+    assert b'last_checked: "2026-12-18"' in good.read_bytes()
 
 
 # --------------------------------------------------------------------------------------------
@@ -625,21 +961,40 @@ def test_update_after_ok_rewrites_only_last_checked(tmp_path):
     assert path.read_bytes() == original.replace(b'last_checked: "2026-12-15"', b'last_checked: "2026-12-18"')
 
 
-def test_update_after_drift_flags_the_source_and_keeps_the_verified_baseline(tmp_path):
+def test_update_after_drift_records_drift_and_keeps_the_verified_baseline(tmp_path):
     path = write_source(tmp_path, content_hash=html_hash(PAGE_V1))
     original = path.read_bytes()
     code, out, _ = run(tmp_path, page(PAGE_V2), page(PAGE_V2), update=True)
     assert code == 1
-    assert path.read_bytes() == original.replace(b'watch_status: "ok"', b'watch_status: "watch_error"')
+    assert path.read_bytes() == original.replace(b'watch_status: "ok"', b'watch_status: "drift"')
     assert "--source test.law.2024 --accept" in out
 
 
-def test_update_after_a_fetch_error_only_sets_watch_status(tmp_path):
+@pytest.mark.parametrize(
+    "responses",
+    [(watch.FetchError("HTTP 503"),), (page(PAGE_V2), page(PAGE_V2 + "<p>x</p>"))],
+    ids=["fetch-error", "unstable"],
+)
+def test_update_after_a_check_that_could_not_be_completed_records_watch_error(tmp_path, responses):
     path = write_source(tmp_path, content_hash=html_hash(PAGE_V1))
     original = path.read_bytes()
-    code, _, _ = run(tmp_path, watch.FetchError("HTTP 503"), update=True)
+    code, _, _ = run(tmp_path, *responses, update=True)
     assert code == 3
     assert path.read_bytes() == original.replace(b'watch_status: "ok"', b'watch_status: "watch_error"')
+
+
+def test_a_check_that_could_not_be_completed_never_erases_a_recorded_drift(tmp_path):
+    path = write_source(tmp_path, content_hash=html_hash(PAGE_V1))
+    path.write_text(path.read_text(encoding="utf-8").replace('watch_status: "ok"', 'watch_status: "drift"'), encoding="utf-8")
+    drifted = path.read_bytes()
+    for responses in ((watch.FetchError("HTTP 503"),), (page(PAGE_V2), page(PAGE_V2 + "<p>x</p>"))):
+        code, _, _ = run(tmp_path, *responses, update=True)
+        assert code == 3 and path.read_bytes() == drifted
+    # Once the page matches the verified baseline again, the drift is over.
+    code, _, _ = run(tmp_path, page(PAGE_V1), update=True)
+    assert code == 0
+    expected = drifted.replace(b'watch_status: "drift"', b'watch_status: "ok"').replace(b'last_checked: "2026-12-15"', b'last_checked: "2026-12-18"')
+    assert path.read_bytes() == expected
 
 
 def test_accept_records_the_confirmed_hash_as_the_new_baseline(tmp_path):
@@ -651,6 +1006,15 @@ def test_accept_records_the_confirmed_hash_as_the_new_baseline(tmp_path):
     expected = original.replace(old.encode(), new.encode()).replace(b'last_checked: "2026-12-15"', b'last_checked: "2026-12-18"')
     assert path.read_bytes() == expected
     assert "accepted" in out
+
+
+def test_accept_prints_the_text_it_recorded(tmp_path):
+    """Regression: --accept recorded a cookie-wall page as the baseline without showing what it hashed."""
+    write_source(tmp_path, content_hash=html_hash(PAGE_V1))
+    code, out, _ = run(tmp_path, page(CHALLENGE), page(CHALLENGE), source_ids=["test.law.2024"], accept=True)
+    assert code == 0
+    assert f'canonical text, {len(CHALLENGE_TEXT)} bytes: "{CHALLENGE_TEXT}"' in out
+    assert "Read the canonical text of each accepted source before committing" in out
 
 
 def test_accept_never_records_an_unstable_hash(tmp_path):
@@ -695,6 +1059,14 @@ def test_rewrite_fills_an_empty_value_and_keeps_its_comment():
     assert changed == ["content_hash"]
 
 
+def test_rewrite_keeps_plain_style_only_for_values_that_read_back_as_strings():
+    text = "watch_feed:\n  feed_type: html_hash\n  last_checked: 2026-12-15\n  watch_status: ok\n"
+    new, changed = watch.rewrite_watch_feed(text, {"last_checked": "2026-12-18", "watch_status": "drift"})
+    # A plain 2026-12-18 would read back as a date, not a string, so it is quoted.
+    assert new == 'watch_feed:\n  feed_type: html_hash\n  last_checked: "2026-12-18"\n  watch_status: drift\n'
+    assert changed == ["last_checked", "watch_status"]
+
+
 def test_rewrite_does_not_insert_the_default_watch_status():
     text = f'watch_feed:\n  feed_type: "html_hash"\n  last_checked: "2026-12-15"\n  content_hash: "{HASH_A}"\n'
     new, changed = watch.rewrite_watch_feed(text, {"last_checked": "2026-12-15", "watch_status": "ok"})
@@ -717,12 +1089,19 @@ def test_rewrite_refuses_yaml_it_cannot_edit_line_by_line(text):
 
 
 @pytest.mark.parametrize(
-    "updates", [{"watch_status": "drift"}, {"content_hash": "md5:abc"}, {"last_checked": "18/12/2026"}, {"url": "https://x.org"}]
+    "updates", [{"watch_status": "stale"}, {"content_hash": "md5:abc"}, {"last_checked": "18/12/2026"}, {"url": "https://x.org"}]
 )
 def test_rewrite_refuses_values_outside_the_schema(updates):
     text = f'watch_feed:\n  last_checked: "2026-12-15"\n  watch_status: "ok"\n  content_hash: "{HASH_A}"\n'
     with pytest.raises(watch.WatchConfigError):
         watch.rewrite_watch_feed(text, updates)
+
+
+@pytest.mark.parametrize("status", ["ok", "drift", "watch_error"])
+def test_rewrite_accepts_every_watch_status_of_the_schema(status):
+    text = 'watch_feed:\n  watch_status: "watch_error"\n' if status == "ok" else 'watch_feed:\n  watch_status: "ok"\n'
+    new, changed = watch.rewrite_watch_feed(text, {"watch_status": status})
+    assert new == f'watch_feed:\n  watch_status: "{status}"\n' and changed == ["watch_status"]
 
 
 def test_update_refuses_unsupported_yaml_before_fetching(tmp_path):
@@ -734,6 +1113,95 @@ def test_update_refuses_unsupported_yaml_before_fetching(tmp_path):
     assert fetcher.calls == [] and path.read_text(encoding="utf-8") == original
 
 
+@pytest.mark.parametrize(
+    "old, new, message",
+    [
+        (f'  content_hash: "{HASH_A}"\n', f'  ? content_hash\n  : "{HASH_A}"\n', "duplicate key 'content_hash'"),
+        ('  watch_status: "ok"\n', "  watch_status: ok\n    pending review\n", "does not parse to the expected document"),
+    ],
+    ids=["complex-key", "multi-line-plain-value"],
+)
+def test_update_refuses_before_fetching_a_file_whose_rewrite_would_not_read_back(tmp_path, old, new, message):
+    """Regression: the dry run did not parse its result, so these failed after the fetches, outside the report."""
+    path = write_source(tmp_path)
+    text = path.read_text(encoding="utf-8").replace(old, new)
+    path.write_text(text, encoding="utf-8")
+    code, out, fetcher = run(tmp_path, source_ids=["test.law.2024"], accept=True)
+    assert code == 2 and "cannot be updated in place" in out and message in out
+    assert fetcher.calls == [] and path.read_text(encoding="utf-8") == text
+
+
+def test_apply_updates_reports_a_parse_failure_as_a_configuration_error(tmp_path):
+    path = write_source(tmp_path)
+    text = path.read_text(encoding="utf-8").replace(f'  content_hash: "{HASH_A}"\n', f'  ? content_hash\n  : "{HASH_A}"\n')
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(watch.WatchConfigError, match="duplicate key 'content_hash'.*nothing was written"):
+        watch.apply_updates(path, {"content_hash": HASH_B})
+    assert path.read_text(encoding="utf-8") == text
+    assert [entry.name for entry in path.parent.iterdir()] == [path.name]
+
+
+def test_apply_updates_refuses_a_rewrite_that_changes_anything_else(tmp_path, monkeypatch):
+    path = write_source(tmp_path)
+    original = path.read_bytes()
+    tampered = original.decode("utf-8").replace('last_checked: "2026-12-15"', 'last_checked: "2026-12-18"').replace("Test issuer", "Someone else")
+    monkeypatch.setattr(watch, "rewrite_watch_feed", lambda text, updates: (tampered, ["last_checked"]))
+    with pytest.raises(watch.WatchConfigError, match="does not parse to the expected document"):
+        watch.apply_updates(path, {"last_checked": "2026-12-18"})
+    assert path.read_bytes() == original
+    assert [entry.name for entry in path.parent.iterdir()] == [path.name]
+
+
+def test_apply_updates_checks_the_bytes_that_reached_the_disk(tmp_path, monkeypatch):
+    path = write_source(tmp_path)
+    original = path.read_bytes()
+    real_fdopen = os.fdopen
+
+    class DroppingLastByte:
+        def __init__(self, handle):
+            self.handle = handle
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            self.handle.close()
+
+        def write(self, data):
+            return self.handle.write(data[:-1])
+
+        def flush(self):
+            self.handle.flush()
+
+        def fileno(self):
+            return self.handle.fileno()
+
+    monkeypatch.setattr(os, "fdopen", lambda fd, mode: DroppingLastByte(real_fdopen(fd, mode)))
+    with pytest.raises(watch.WatchConfigError, match="temporary file does not hold the verified text"):
+        watch.apply_updates(path, {"last_checked": "2026-12-18"})
+    assert path.read_bytes() == original
+    assert [entry.name for entry in path.parent.iterdir()] == [path.name]
+
+
+def test_a_source_that_cannot_be_written_is_reported_and_the_other_sources_are_still_updated(tmp_path, monkeypatch):
+    """An OSError while writing used to escape as a traceback with exit 1, the drift code."""
+    blocked = write_source(tmp_path, "a.blocked.2024", content_hash=html_hash(PAGE_V1))
+    good = write_source(tmp_path, "b.good.2024", content_hash=html_hash(PAGE_V1))
+    original = blocked.read_bytes()
+    real_mkstemp = watch.tempfile.mkstemp
+
+    def mkstemp(*args, **kwargs):
+        if kwargs.get("prefix", "").startswith(".a.blocked"):
+            raise PermissionError(13, "Permission denied")
+        return real_mkstemp(*args, **kwargs)
+
+    monkeypatch.setattr(watch.tempfile, "mkstemp", mkstemp)
+    code, out, _ = run(tmp_path, page(PAGE_V1), page(PAGE_V1), update=True)
+    assert code == 2 and "FAILED: [a.blocked.2024] [Errno 13] Permission denied" in out
+    assert blocked.read_bytes() == original
+    assert b'last_checked: "2026-12-18"' in good.read_bytes()
+
+
 def test_update_refuses_to_write_through_a_symlink(tmp_path):
     real = write_source(tmp_path / "elsewhere")
     sources = tmp_path / "ws/library/sources"
@@ -743,44 +1211,117 @@ def test_update_refuses_to_write_through_a_symlink(tmp_path):
     assert code == 2 and "symlink" in out and fetcher.calls == []
 
 
-def test_update_never_touches_manual_feeds(workspace):
-    sources = sorted((workspace / "library/sources").glob("*.yaml"))
-    for path in sources[:2]:
-        text = path.read_text(encoding="utf-8")
-        assert 'feed_type: "manual"' in text
-    before = {path: path.read_bytes() for path in sources}
-    manual_ids = [read_yaml(path)["id"] for path in sources[:2]]
-    code, out, fetcher = run(workspace, update=True, source_ids=manual_ids)
+def test_update_never_touches_manual_feeds(tmp_path):
+    paths = [write_source(tmp_path, sid, feed_type="manual") for sid in ("a.manual.2024", "b.manual.2024")]
+    before = {path: path.read_bytes() for path in paths}
+    code, out, fetcher = run(tmp_path, update=True)
     assert code == 0 and fetcher.calls == [] and out.count("manual") >= 2
-    assert {path: path.read_bytes() for path in sources} == before
+    assert {path: path.read_bytes() for path in paths} == before
 
 
-def test_drift_fails_clean_only_golden_evals_until_the_new_baseline_is_accepted(workspace):
-    """End to end: a flagged drift reaches the compiled graph and blocks validation; --accept clears it."""
-    sid = "uk.uk-gdpr.2018"
-    path = workspace / f"library/sources/{sid}.yaml"
-    text = path.read_text(encoding="utf-8")
-    assert '  feed_type: "manual"\n' in text and '  watch_status: "ok"\n' in text
+PRINCIPLE = """id: "priv.watched-test-principle"
+schema_version: "0.1"
+domain: "privacy"
+title: "A principle grounded in the watched test source"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "settled"
+applicability:
+  jurisdictions: ["GB"]
+  conditions:
+    all_of: ["personal_data_collection"]
+rule:
+  deontic: "obligation"
+  summary: "Test obligation grounded in the watched test source."
+grounded_in:
+  - source_id: "test.law.2024"
+    ref: "Art. 5"
+    relation: "mandates"
+counsel:
+  organizational:
+    - control_id: "test.watched-control"
+      control: "Test control."
+      waivable: false
+      roles: ["counsel"]
+      effort: "low"
+      evidence: ["Test evidence"]
+risk_profile:
+  severity: "low"
+  enforcement_priority: "active_enforcement"
+provenance:
+  ai_assisted: true
+lifecycle:
+  volatility: "low"
+  last_verified: "2026-12-15"
+  maintainers: ["@octocat"]
+"""
+
+GOLDEN_EVAL = """id: "eval.test-watched-source"
+schema_version: "0.1"
+title: "A golden eval that relies on the watched test source"
+scenario_prompt: "A controller in Great Britain collects personal data."
+system_context:
+  as_of_date: "2026-12-15"
+  jurisdictions: ["GB"]
+  actor_roles: ["controller"]
+  triggers: ["personal_data_collection"]
+  risk_appetite: "balanced"
+assertions:
+  expected_principles: ["priv.watched-test-principle"]
+  max_source_drift_allowed: "clean_only"
+"""
+
+
+def build_workspace(root: Path, content_hash: str) -> Path:
+    """A self-contained workspace: this repository's schemas, taxonomy and runtime, one html_hash source,
+    one principle grounded in it and one clean_only golden eval that uses it. Returns the source path."""
+    for name in ("schemas", "taxonomy", "runtime"):
+        shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns(".DS_Store"))
+    source = write_source(root, content_hash=content_hash, selector="#law")
+    (root / "library/principles").mkdir(parents=True)
+    (root / "library/principles/priv.watched-test-principle.yaml").write_text(PRINCIPLE, encoding="utf-8")
+    (root / "evals").mkdir()
+    (root / "evals/eval.test-watched-source.yaml").write_text(GOLDEN_EVAL, encoding="utf-8")
+    return source
+
+
+def test_drift_fails_clean_only_golden_evals_until_the_new_baseline_is_accepted(tmp_path):
+    """End to end: a recorded drift reaches the compiled graph and blocks validation; --accept clears it."""
+    sid = "test.law.2024"
     old, new = html_hash(PAGE_V1, "#law"), html_hash(PAGE_V2, "#law")
-    text = text.replace('  feed_type: "manual"\n', '  feed_type: "html_hash"\n')
-    text = text.replace('  watch_status: "ok"\n', f'  watch_status: "ok"\n  selector: "#law"\n  content_hash: "{old}"\n')
-    path.write_text(text, encoding="utf-8")
-    graph, errors = compile_workspace(workspace, REF_DATE, deterministic=True)
+    path = build_workspace(tmp_path, old)
+    graph, errors = compile_workspace(tmp_path, REF_DATE, deterministic=True)
     assert not errors, errors
     assert graph["sources"][sid]["_compiled"]["drift_status"] == "clean"
 
-    code, _, _ = run(workspace, page(PAGE_V2), page(PAGE_V2), source_ids=[sid], update=True)
+    code, _, _ = run(tmp_path, page(PAGE_V2), page(PAGE_V2), source_ids=[sid], update=True)
     assert code == 1
     assert read_yaml(path)["watch_feed"]["content_hash"] == old
-    _, errors = compile_workspace(workspace, REF_DATE, deterministic=True)
+    graph, errors = compile_workspace(tmp_path, REF_DATE, deterministic=True)
+    assert graph["sources"][sid]["_compiled"]["drift_status"] == "drift"
     assert errors and all(f"Source drift violation (clean_only): ['{sid}']" in error for error in errors), errors
 
-    code, _, _ = run(workspace, page(PAGE_V2), page(PAGE_V2), source_ids=[sid], accept=True)
+    # A later check that cannot be completed keeps the drift on record.
+    code, _, _ = run(tmp_path, watch.FetchError("HTTP 503"), source_ids=[sid], update=True)
+    assert code == 3 and read_yaml(path)["watch_feed"]["watch_status"] == "drift"
+
+    code, _, _ = run(tmp_path, page(PAGE_V2), page(PAGE_V2), source_ids=[sid], accept=True)
     assert code == 0
-    graph, errors = compile_workspace(workspace, REF_DATE, deterministic=True)
+    graph, errors = compile_workspace(tmp_path, REF_DATE, deterministic=True)
     assert not errors, errors
     assert graph["sources"][sid]["_compiled"]["drift_status"] == "clean"
     assert graph["sources"][sid]["watch_feed"]["content_hash"] == new
+
+
+def test_a_failed_check_compiles_to_watch_error_and_fails_clean_only_golden_evals(tmp_path):
+    sid = "test.law.2024"
+    build_workspace(tmp_path, html_hash(PAGE_V1, "#law"))
+    code, _, _ = run(tmp_path, watch.FetchError("HTTP 503"), source_ids=[sid], update=True)
+    assert code == 3
+    graph, errors = compile_workspace(tmp_path, REF_DATE, deterministic=True)
+    assert graph["sources"][sid]["_compiled"]["drift_status"] == "watch_error"
+    assert errors and all(f"Source drift violation (clean_only): ['{sid}']" in error for error in errors), errors
 
 
 # --------------------------------------------------------------------------------------------
@@ -810,6 +1351,17 @@ def test_invalid_watch_configuration_is_reported_before_fetching(tmp_path, edit,
     assert code == 2 and message in out and fetcher.calls == []
 
 
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a non-root user so permissions apply")
+def test_an_unreadable_source_file_is_a_configuration_error(tmp_path):
+    path = write_source(tmp_path)
+    path.chmod(0)
+    try:
+        code, out, fetcher = run(tmp_path)
+    finally:
+        path.chmod(0o644)
+    assert code == 2 and "cannot be read" in out and fetcher.calls == []
+
+
 def test_missing_content_hash_points_to_probe_and_accept(tmp_path):
     path = write_source(tmp_path)
     path.write_text(path.read_text(encoding="utf-8").replace(f'  content_hash: "{HASH_A}"\n', ""), encoding="utf-8")
@@ -820,9 +1372,10 @@ def test_missing_content_hash_points_to_probe_and_accept(tmp_path):
 def test_accept_can_record_the_first_baseline(tmp_path):
     path = write_source(tmp_path)
     path.write_text(path.read_text(encoding="utf-8").replace(f'  content_hash: "{HASH_A}"\n', ""), encoding="utf-8")
-    code, _, _ = run(tmp_path, page(PAGE_V1), page(PAGE_V1), source_ids=["test.law.2024"], accept=True)
+    code, out, _ = run(tmp_path, page(PAGE_V1), page(PAGE_V1), source_ids=["test.law.2024"], accept=True)
     assert code == 0
     assert read_yaml(path)["watch_feed"]["content_hash"] == html_hash(PAGE_V1)
+    assert "as the first baseline" in out
 
 
 @pytest.fixture
@@ -874,6 +1427,28 @@ def test_cli_exit_3_when_a_feed_cannot_be_checked(tmp_path, fake_network, respon
     assert cli.main(["watch", "--root", str(tmp_path), "--confirm-delay", "0"]) == 3
 
 
+@pytest.mark.parametrize("label", ["base64", "hex", "zlib", "rot13", "uu", "undefined", "idna"])
+def test_cli_a_server_sending_a_non_text_charset_cannot_end_the_run(tmp_path, fake_network, monkeypatch, label):
+    """Regression: a LookupError escaped as a traceback with exit 1, the drift code, and nothing was written."""
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", TODAY_EPOCH)
+    first = write_source(tmp_path, "a.good.2024", content_hash=html_hash(PAGE_V1))
+    second = write_source(tmp_path, "b.odd.2024", content_hash=html_hash(PAGE_V1))
+    fake_network(page(PAGE_V1), page(PAGE_V1, content_type=f"text/html; charset={label}"))
+    assert cli.main(["watch", "--root", str(tmp_path), "--update", "--confirm-delay", "0"]) == 0
+    for path in (first, second):
+        assert b'last_checked: "2026-12-18"' in path.read_bytes()
+
+
+def test_cli_reports_an_internal_error_with_exit_2_never_1(tmp_path, monkeypatch, capsys):
+    def broken(*args, **kwargs):
+        raise LookupError("simulated bug")
+
+    monkeypatch.setattr(watch, "run_watch", broken)
+    assert cli.main(["watch", "--root", str(tmp_path)]) == 2
+    err = capsys.readouterr().err
+    assert "LookupError: simulated bug" in err and "not read as drift" in err
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -920,6 +1495,8 @@ def test_cli_json_report(tmp_path, fake_network, capsys):
     assert result["source_id"] == "test.law.2024" and result["path"] == "library/sources/test.law.2024.yaml"
     assert result["outcome"] == "drift" and result["observed_hash"] == html_hash(PAGE_V2)
     assert [fetch["status"] for fetch in result["fetches"]] == [200, 200]
+    text = watch.html_canonical_text(PAGE_V2)
+    assert [(fetch["canonical_length"], fetch["canonical_excerpt"]) for fetch in result["fetches"]] == [(len(text.encode()), text)] * 2
     assert result["updated_fields"] == []
 
 
@@ -933,11 +1510,63 @@ def test_probe_prints_two_hashes_and_writes_nothing(tmp_path, monkeypatch, fake_
     assert list(tmp_path.iterdir()) == []
 
 
+def test_probe_shows_the_canonical_text_so_a_challenge_page_is_visible(fake_network, capsys):
+    """Regression: a stable bot-check page looked like any other stable page."""
+    fake_network(page(CHALLENGE), page(CHALLENGE))
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0"]) == 0
+    out = capsys.readouterr().out
+    assert out.count(f'canonical text, {len(CHALLENGE_TEXT)} bytes: "{CHALLENGE_TEXT}"') == 2
+    assert "Read the canonical text before recording this hash" in out
+
+
+def test_probe_json_carries_the_canonical_length_and_excerpt(fake_network, capsys):
+    fake_network(page(CHALLENGE), page(CHALLENGE))
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert (report["canonical_length"], report["canonical_excerpt"]) == (len(CHALLENGE_TEXT), CHALLENGE_TEXT)
+    assert [fetch["canonical_excerpt"] for fetch in report["fetches"]] == [CHALLENGE_TEXT, CHALLENGE_TEXT]
+
+
+def test_the_excerpt_is_the_first_200_characters_and_is_escaped_for_the_terminal(fake_network, capsys):
+    hebrew = "ח"
+    text = "\x1b[2J\u202e" + hebrew * 300  # an escape sequence and a right-to-left override, then 300 letters
+    fake_network(page(f"<p>{text}</p>"), page(f"<p>{text}</p>"))
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\u202e" not in out
+    shown = '"\\u001b[2J\\u202e' + hebrew * 195 + '"'
+    assert f"canonical text, {len(text.encode())} bytes, first 200 characters: {shown}" in out
+    fake_network(page(f"<p>{text}</p>"), page(f"<p>{text}</p>"))
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert (report["canonical_length"], report["canonical_excerpt"]) == (len(text.encode()), text[:200])
+
+
+def test_probe_of_a_pdf_reports_its_length_without_an_excerpt(fake_network, capsys):
+    url = "https://www.gov.il/BlobFolder/law.pdf"
+    pdf = watch.FetchResult(url=url, final_url=url, status=200, content_type="application/pdf", body=b"%PDF-1.7\n% test vector\n")
+    fake_network(pdf, pdf)
+    assert cli.main(["watch", "--probe", url, "--feed-type", "pdf_sha256", "--confirm-delay", "0"]) == 0
+    assert "canonical form: the 23-byte file itself" in capsys.readouterr().out
+    fake_network(pdf, pdf)
+    assert cli.main(["watch", "--probe", url, "--feed-type", "pdf_sha256", "--confirm-delay", "0", "--json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert (report["canonical_length"], report["canonical_excerpt"]) == (23, None)
+
+
+def test_probe_survives_a_non_text_charset(fake_network, capsys):
+    """Regression: charset=hex made --probe exit 1 with a traceback and no JSON."""
+    odd = page(PAGE_V1, content_type="text/html; charset=hex")
+    fake_network(odd, odd)
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["content_hash"] == html_hash(PAGE_V1)
+
+
 def test_probe_reports_an_unstable_page(fake_network, capsys):
     fake_network(page(PAGE_V1), page(PAGE_V1.replace("10:00", "10:05")))
     assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0", "--json"]) == 3
     report = json.loads(capsys.readouterr().out)
-    assert report["stable"] is False and report["content_hash"] is None
+    assert report["stable"] is False and report["content_hash"] is None and report["canonical_excerpt"] is None
     assert [fetch["hash"] for fetch in report["fetches"]] == [html_hash(PAGE_V1), html_hash(PAGE_V1.replace("10:00", "10:05"))]
 
 

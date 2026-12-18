@@ -35,12 +35,15 @@ A URL is fetched only if all of the following hold:
 - the host is not an IPv4 or IPv6 literal;
 - the last label of the host is not one of `alt`, `arpa`, `corp`, `example`, `home`, `internal`,
   `invalid`, `lan`, `local`, `localdomain`, `localhost`, `onion`, `test`;
-- the host, lowercased and IDNA-encoded, is a DNS name of at most 253 characters made of labels of
-  letters, digits and hyphens, and its last label is either 2 to 63 letters or an `xn--` label.
-  This also refuses numeric host forms such as `2130706433` or `0x7f.1`, which some resolvers
-  read as IP addresses;
-- the URL is at most 2048 characters long, contains no whitespace or control characters, and does
-  not name port 0.
+- the host, lowercased and IDNA-encoded, is a DNS name of at most 253 characters with at least two
+  labels and no trailing dot, made of labels of letters, digits and hyphens, and its last label is
+  either 2 to 63 letters or an `xn--` label. A single-label host such as `intranet` is refused
+  because resolvers complete it with local search domains. This also refuses numeric host forms
+  such as `2130706433` or `0x7f.1`, which some resolvers read as IP addresses;
+- the URL is at most 2048 characters long, contains no whitespace or control characters, is valid
+  Unicode (no unpaired surrogate), and does not name port 0.
+
+Non-ASCII characters are allowed; section 3.3 says how such a URL is requested.
 
 ### 3.2 Addresses
 
@@ -71,6 +74,12 @@ with these headers:
 
 No cookie is stored or sent, and no credentials or `Authorization` header are sent.
 
+A URL with non-ASCII characters is requested in its ASCII form, as browsers do: a non-ASCII host
+in its IDNA form, and every other non-ASCII character as the percent-encoded bytes of its UTF-8
+encoding. ASCII characters, existing percent-escapes included, are sent as written, so an ASCII URL
+is requested exactly as it appears in the source record. For example, `https://www.gov.il/he/חוק`
+is requested as `https://www.gov.il/he/%D7%97%D7%95%D7%A7`.
+
 ### 3.4 Redirects
 
 Responses with status 301, 302, 303, 307 or 308 are followed by the watcher itself, at most 5
@@ -97,11 +106,19 @@ that bot-protection services use for challenge pages. A `Content-Encoding` other
 fails the fetch.
 
 The size limit is 5 MiB (5,242,880 bytes). A response that declares a larger `Content-Length` fails
-before its body is read. The body is read in chunks of 64 KiB, and the fetch fails as soon as more
-than 5,242,880 bytes have arrived.
+before its body is read. The body is read in chunks of at most 64 KiB, and the fetch fails as soon
+as more than 5,242,880 bytes have arrived. A body that ends before its declared `Content-Length`
+fails the fetch, so a cut-off response is never hashed.
 
-The timeout (`--timeout`, default 20 seconds) bounds the whole fetch, redirects included. It is
-checked between chunks, so one slow read can exceed it by at most one socket timeout.
+The timeout (`--timeout`, default 20 seconds) covers the whole fetch, redirects included. It is
+checked before each request and after each read of the body. The socket timeout of a request is the
+time left when the request is sent, and a read of the body returns as soon as any data has arrived,
+so a server that sends its body a byte at a time can overrun the deadline by at most one socket
+timeout: once the headers have arrived, a fetch ends within twice `--timeout` of its start. Two
+waits are not bounded by `--timeout`: name resolution, which follows the system resolver's own
+timeouts, and the status line and headers of each response, which are bounded only per network
+read, so a server that sends its headers a byte at a time can hold a fetch for much longer. Run
+scheduled watches under a job-level time limit, such as `timeout-minutes` in GitHub Actions.
 
 ## 4. Canonical forms
 
@@ -123,13 +140,23 @@ The body of a text response is decoded with the first encoding found by these st
 
 1. a byte-order mark: `EF BB BF` is UTF-8, `FF FE` is UTF-16LE, `FE FF` is UTF-16BE. The mark is
    not part of the text;
-2. the `charset` parameter of `Content-Type`, if Python's codec registry knows it;
+2. the `charset` parameter of `Content-Type`, if it names a usable text encoding;
 3. the first match of `<meta[^>]*?charset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)` (case-insensitive) in
-   the first 1024 bytes, if Python knows the label. A UTF-16 label found this way is read as UTF-8,
-   since the bytes it was found in are ASCII;
+   the first 1024 bytes, if it names a usable text encoding. A UTF-16 label found this way is read
+   as UTF-8, since the bytes it was found in are ASCII;
 4. UTF-8.
 
 Bytes that cannot be decoded become U+FFFD.
+
+A label names a usable text encoding when Python's codec registry knows it and decoding the body
+with it, with U+FFFD for undecodable bytes, succeeds. Any other label is skipped as if it were
+absent: an unknown name, a binary transform that the registry also holds (`base64`, `hex`, `zlib`,
+`bz2`, `rot13`, `uu`, `quopri`), or a codec that refuses replacement or always fails (`idna`,
+`undefined`). The labels of the Windows-only codecs `mbcs` and `oem` (`mbcs`, `ansi`, `dbcs`, `oem`)
+are always skipped, so the result does not depend on the operating system. Since the label comes
+from the server, an unusable label never fails the check. A usable label can still be wrong:
+`utf-32` applied to an ASCII page decodes without error into replacement characters, which the
+excerpt of section 8 shows.
 
 ### 4.3 `html_hash` and `index_page`
 
@@ -189,8 +216,14 @@ from the root element.
    - timestamp: the first non-empty of the Atom `updated`, the Atom `published`, the RSS `pubDate`
      and the Dublin Core `date` (namespace `http://purl.org/dc/elements/1.1/`).
 
-   Each value is the text of the element, or the attribute value, normalized as in 4.1. A missing
-   value is the empty string.
+   Each value is the text of the element, or the attribute value, normalized as in 4.1.
+
+   An entry without an identifier fails the check, and so does a feed in which no entry has a
+   timestamp. Without them the lines would record little more than the number of entries, and a
+   replaced or amended entry would keep the hash. In a feed where some entries have a timestamp,
+   the timestamp of an entry without one is the empty string. For a feed without identifiers or
+   dates, consider the `api` feed type, which hashes all of the document's text, feed-level dates
+   included (4.6).
 4. Write one line per entry: identifier, `|`, timestamp. Nothing is escaped.
 5. Sort the lines by code point, join them with U+000A (no newline at the end) and encode as UTF-8.
 
@@ -208,9 +241,20 @@ therefore keeps its hash.
    `json.dumps(value, sort_keys=True, separators=(",", ":"))`: keys sorted by code point, no
    whitespace between tokens, every non-ASCII character written as a `\uXXXX` escape with lowercase
    hexadecimal digits, and floating-point numbers in Python's shortest round-trip form.
-3. Any other response is reduced with the visible-text rule of 4.3 (without a selector). For XML
-   this keeps the text content and drops the markup.
-4. The canonical bytes are the UTF-8 encoding of the result.
+3. Otherwise, unless the media type is `text/html` or `application/xhtml+xml`, the response is XML
+   if its media type is `application/xml` or `text/xml` or ends in `+xml`, or if the decoded body
+   begins with `<?xml`. The body bytes are parsed as in 4.5, step 1: expat, no DOCTYPE, the encoding
+   from the byte-order mark or the XML declaration. The result is the text of every text node in
+   document order, CDATA sections included, joined with one space and normalized as in 4.1.
+   Attributes, comments and processing instructions are not part of it. Every element boundary
+   separates words, so markup inside a word (`Art<b>icle</b>`) splits it. XML that does not parse,
+   and a document without text, fail the check.
+4. Any other response is reduced with the visible-text rule of 4.3 (without a selector).
+5. The canonical bytes are the UTF-8 encoding of the result.
+
+XML never goes through `html.parser`. That parser applies HTML parsing modes by element name and
+drops CDATA sections, so an XML `Title` or `Script` element can keep its child markup as text,
+depending on the Python version, and a change inside CDATA would not move the hash.
 
 The JSON form is close to RFC 8785 (JCS) but not identical: JCS sorts keys by UTF-16 code units,
 writes non-ASCII characters directly and formats numbers by the ECMAScript rules.
@@ -236,6 +280,9 @@ A page that changes between the two fetches is `unstable` even when the second f
 recorded hash. Such a page does not suit this canonical form as configured; a narrower selector
 usually helps.
 
+Any failure to fetch or reduce a response, an unforeseen error included, gives `watch_error` for
+that feed alone. The other feeds are still checked, reported and, with `--update`, recorded.
+
 | Outcome | Meaning |
 |---|---|
 | `ok` | the canonical hash matches `content_hash` |
@@ -253,16 +300,20 @@ usually helps.
 | Outcome | `content_hash` | `last_checked` | `watch_status` |
 |---|---|---|---|
 | `ok` | unchanged | today | `ok` |
-| `drift` | unchanged | unchanged | `watch_error` |
-| `unstable`, `watch_error` | unchanged | unchanged | `watch_error` |
+| `drift` | unchanged | unchanged | `drift` |
+| `unstable`, `watch_error` | unchanged | unchanged | `watch_error`; a recorded `drift` stays |
 | `accepted` | the confirmed new hash | today | `ok` |
 
 The recorded `content_hash` is the baseline that a person verified, and the watcher never moves it
 on its own. A drift therefore stays visible until someone acts on it:
 
-- `watch_status: watch_error` compiles to `drift_status: watch_error`. `lgrc evaluate` then warns
-  that the source needs re-verification, and every golden eval with
-  `max_source_drift_allowed: clean_only` that uses the source fails `lgrc validate`.
+- `watch_status: drift` compiles to `drift_status: drift`, and `watch_status: watch_error` to
+  `drift_status: watch_error`. `lgrc evaluate` then warns that the source needs re-verification,
+  and every golden eval with `max_source_drift_allowed: clean_only` that uses the source fails
+  `lgrc validate`.
+- A check that could not be completed does not replace a recorded `drift` with `watch_error`: it
+  says nothing about the text, and the confirmed change still needs review. The status returns to
+  `ok` through `--accept`, or through a check whose hash matches the recorded baseline again.
 - `last_checked` is the date the watcher last confirmed the baseline. A feed that keeps failing
   stops moving it, and `lgrc freshness` reports the source as overdue once `check_cadence_days`
   have passed.
@@ -270,17 +321,23 @@ on its own. A drift therefore stays visible until someone acts on it:
 `--accept`, which requires one or more `--source` IDs and implies `--update`, records the confirmed
 new hash of a drifted feed as its baseline. Use it after re-verifying the source's anchors against
 the official text. It also records the first baseline of a feed whose `content_hash` is missing. It
-never records the hash of an unstable page.
+never records the hash of an unstable page. For each hash it records, it prints the length of the
+canonical form and its first 200 characters; read them before committing the change (section 8).
 
 Today is the local date, or the UTC date of `SOURCE_DATE_EPOCH` when that variable is set.
 
-The source file is edited line by line. Only the value of an affected line changes: the key, the
-quoting style, trailing comments, line endings and every other line stay byte for byte the same. A
-field missing from the block is added after the block's last line, except `watch_status: ok`, which
-is the schema default. Flow mappings, anchors, aliases, tags, block scalars and multi-line values
-are refused, and so are symlinked files. The new text is written to a temporary file next to the
-source, parsed with the loader that rejects duplicate keys, and compared with the expected document
-before it replaces the original.
+The source file is edited line by line. Only the value of an affected line changes: the key,
+trailing comments, line endings and every other line stay byte for byte the same. The quoting style
+stays too, except that a plain value is written in double quotes when the new value would not read
+back as a string: a plain `2026-12-15` is a date in YAML, so `last_checked` is written as
+`"2026-12-18"`. A field missing from the block is added after the block's last line, except
+`watch_status: ok`, which is the schema default. Flow mappings, anchors, aliases, tags, block
+scalars and multi-line values are refused, and so are symlinked files. The new text is parsed with
+the loader that rejects duplicate keys and compared with the expected document; it is then written
+to a temporary file next to the source, which must read back byte for byte before it replaces the
+original. Before any fetch, the same rewrite, parse and comparison run in memory on every file that
+`--update` or `--accept` may change, so a file the watcher cannot update is reported before the
+network is used.
 
 After an update, run `lgrc build` to refresh `dist/lgrc-graph.json`. Commit recorded drift through a
 pull request, since it is meant to fail validation until it is resolved.
@@ -291,16 +348,34 @@ pull request, since it is meant to fail validation until it is resolved.
 |---|---|
 | 0 | every fetched feed is `ok` or `accepted`, or only `manual` feeds were selected |
 | 1 | at least one feed drifted |
-| 2 | usage or configuration error, found before any fetch where possible |
+| 2 | usage or configuration error, found before any fetch where possible; a source file that could not be written; an unexpected internal error, printed with its traceback |
 | 3 | nothing drifted, but at least one feed was `unstable` or `watch_error` |
+
+Exit code 1 means drift and nothing else. A failure of one feed never ends the run, and an internal
+error exits with 2, not with Python's default of 1, so a scheduled job cannot mistake a crash for
+drift.
 
 ## 8. Probing a URL
 
 `lgrc watch --probe URL [--feed-type TYPE] [--selector CSS]` fetches the URL twice,
-`--confirm-delay` seconds apart, prints both hashes and whether they agree, and writes no file. The
-default feed type is `html_hash`. It exits with 0 when both fetches succeed and agree, 3 otherwise,
-and 2 on a usage error. Use it to choose a selector and to obtain the first `content_hash`;
-`--json` adds the status, media type and size of each fetch.
+`--confirm-delay` seconds apart, and writes no file. For each fetch it prints the HTTP status, the
+media type, the size of the response, the hash, and the length in bytes of the canonical form with
+its first 200 characters; then it says whether the two hashes agree. The default feed type is
+`html_hash`. It exits with 0 when both fetches succeed and agree, 3 otherwise, and 2 on a usage
+error. Use it to choose a selector and to obtain the first `content_hash`. `--json` reports the
+same facts: for each fetch `status`, `content_type`, `bytes`, `hash`, `canonical_length` and
+`canonical_excerpt`, and at the top level the agreed `content_hash` with its `canonical_length` and
+`canonical_excerpt`. The `--json` report of a watch run carries the same fields for every fetch. For
+`pdf_sha256` the canonical form is the file itself, so there is no excerpt.
+
+Read the excerpt before recording a baseline. Two agreeing hashes show that the page is stable,
+not that it holds the legal text: a cookie wall, a bot check or an error page served with HTTP 200
+is just as stable. If the excerpt is not the text you mean to watch, choose a selector or another
+URL. `--accept` prints the excerpt of each hash it records; read it again before committing.
+
+In the printed excerpt, characters that could act on a terminal or reorder the line (C0 and C1
+controls, DEL, and the bidirectional embedding, override and isolate controls) appear as `\uXXXX`
+escapes. The JSON report holds the exact text.
 
 ## 9. Test vectors
 
@@ -373,6 +448,22 @@ Body: the 23 bytes `%PDF-1.7`, LF, `% test vector`, LF. The canonical bytes are 
 
 Hash: `sha256:b1f48a19d6f97cd463b545695a7443edaecc5c6638693b4b3281b842f73e8d92`
 
+### Vector 6: `api`, XML
+
+Media type `application/xml`. Body (UTF-8, newlines as shown):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<Legislation xmlns="http://www.legislation.gov.uk/namespaces/legislation"><Title>Principles<CommentaryRef Ref="c1"/> of processing</Title>
+<P1 id="article-5"><Pnumber>5</Pnumber><Text><![CDATA[Personal data shall be processed <lawfully>.]]></Text></P1><!-- editorial note --></Legislation>
+```
+
+Canonical text: `Principles of processing 5 Personal data shall be processed <lawfully>.`
+The attributes and the comment are dropped, the text inside CDATA is kept as text, and the empty
+`CommentaryRef` element leaves no trace.
+
+Hash: `sha256:786ac07e3cf25a4f143eeb13fe9c02c52543f1452301a99ba29fcd700e8f282c`
+
 ## 10. Choosing a feed
 
 - Prefer a machine-readable endpoint (`api`, `eli_atom`, `rss`) when the publisher offers one. It
@@ -381,7 +472,10 @@ Hash: `sha256:b1f48a19d6f97cd463b545695a7443edaecc5c6638693b4b3281b842f73e8d92`
   banners and anything with a date or time of generation, or the page will drift every day.
 - Use `pdf_sha256` only for a static file. A PDF that is regenerated on each request, with a new
   creation date or document ID, changes hash every time.
-- Probe a new feed with `--probe` before recording its baseline, and look at both hashes.
+- An XML endpoint that keeps its data in attributes does not suit `api`: attribute values are not
+  part of the canonical form (4.6).
+- Probe a new feed with `--probe` before recording its baseline: check that both hashes agree, and
+  read the excerpt to confirm that it is the text you mean to watch.
 
 On 2026-12-18 the sources in `library/sources` behaved as follows:
 
@@ -399,14 +493,19 @@ On 2026-12-18 the sources in `library/sources` behaved as follows:
 - The HTML rule depends on Python's `html.parser`, which does not tokenize all markup the same way
   in every Python release. For example, Python 3.12.14 reads everything inside `title` as text,
   while Python 3.9.6 parses tags there. Pages that follow the HTML parsing rules give the same hash;
-  pages that rely on such edge cases may not. Run scheduled watches on one Python version.
+  pages that rely on such edge cases may not. Run scheduled watches on one Python version. The XML
+  rule of 4.6 uses expat and does not depend on `html.parser`.
+- Attribute values are not part of the HTML or the XML text rule. A change that only touches an
+  attribute, such as a status flag kept in one, does not move the hash.
 - NFC follows the Unicode version of the interpreter. Unicode versions differ only for newly
   assigned characters.
 - The registrable-domain rule of 3.4 is an approximation. It is broader than the Public Suffix List
   for private suffixes such as `github.io`, and treats an unlisted country registry as a two-label
   domain.
 - Proxies are not supported, and compressed responses are refused rather than decoded.
+- `--timeout` does not bound name resolution or a response whose headers arrive slowly (3.5).
 - Two fetches a few seconds apart show that a page is stable over seconds, not over days. Text that
   changes daily inside the selected element produces a drift every day.
-- The schema's `watch_status` has two values, `ok` and `watch_error`, so the recorded state does not
-  distinguish drift from a failed fetch. The output of `lgrc watch` and its `--json` report do.
+- The recorded `watch_status` holds one state per source. While a drift is on record, later checks
+  that fail leave it at `drift`; the output of `lgrc watch` and its `--json` report give the
+  outcome of the latest check.

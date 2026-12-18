@@ -11,7 +11,8 @@ docs/spec/watch-canonicalization.md. Network access uses the standard library on
 
 Exit codes: 0 when every checked feed matches its recorded hash or only manual feeds exist,
 1 on confirmed drift, 2 on a usage or configuration error, 3 when nothing drifted but at least one
-feed could not be checked (fetch failure, unusable response, or unstable content).
+feed could not be checked (fetch failure, unusable response, or unstable content). A failure of one
+feed never ends the run, and an unexpected internal error exits with 2, so 1 always means drift.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ import string
 import sys
 import tempfile
 import time
+import traceback
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -49,7 +51,7 @@ from xml.parsers import expat
 import yaml
 
 from .constants import Layout
-from .io import DuplicateKeyError, load_yaml
+from .io import DuplicateKeyError, load_yaml, load_yaml_text
 
 CANONICALIZATION = "lgrc-canon-v1"
 USER_AGENT = "open-lgrc-watch/0.1 (+https://github.com/royazr/open-lgrc)"
@@ -57,6 +59,7 @@ MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
 DEFAULT_TIMEOUT = 20.0
 DEFAULT_CONFIRM_DELAY = 5.0
+EXCERPT_CHARS = 200
 
 EXIT_OK = 0
 EXIT_DRIFT = 1
@@ -89,7 +92,7 @@ _HASH_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _FIELD_VALUE_RES = {
     "content_hash": _HASH_RE,
     "last_checked": re.compile(r"\d{4}-\d{2}-\d{2}\Z"),
-    "watch_status": re.compile(r"(?:ok|watch_error)\Z"),
+    "watch_status": re.compile(r"(?:ok|drift|watch_error)\Z"),
 }
 
 
@@ -149,17 +152,26 @@ class Feed:
     url: str | None
     selector: str | None
     recorded_hash: str | None
+    recorded_status: str | None = None
 
 
 @dataclasses.dataclass
 class Observation:
-    """One fetch of a feed: either a canonical hash or an error."""
+    """One fetch of a feed: either a canonical hash or an error.
+
+    ``canonical_length`` is the size in bytes of the canonical form that was hashed.
+    ``canonical_excerpt`` is its first :data:`EXCERPT_CHARS` characters, so that a person can see
+    what was hashed before recording it as a baseline; it is ``None`` for ``pdf_sha256``, whose
+    canonical form is the binary file.
+    """
 
     final_url: str | None = None
     status: int | None = None
     content_type: str | None = None
     size: int | None = None
     hash: str | None = None
+    canonical_length: int | None = None
+    canonical_excerpt: str | None = None
     error: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -169,6 +181,8 @@ class Observation:
             "content_type": self.content_type,
             "bytes": self.size,
             "hash": self.hash,
+            "canonical_length": self.canonical_length,
+            "canonical_excerpt": self.canonical_excerpt,
             "error": self.error,
         }
 
@@ -227,7 +241,9 @@ def validate_url(url: object) -> str:
     """Check a URL against the fetch policy and return its host in lowercase ASCII form.
 
     Refused: any scheme other than https, credentials, IP-literal hosts, ``localhost`` and other
-    special-use names, hosts without an alphabetic top-level label, whitespace and control characters.
+    special-use names, single-label hosts, hosts with a trailing dot or without an alphabetic
+    top-level label, whitespace, control characters and text that is not valid Unicode.
+    Non-ASCII characters are allowed; :func:`ascii_url` gives the form that is sent.
     """
     if not isinstance(url, str) or not url:
         raise UnsafeURLError("the URL is empty")
@@ -235,6 +251,10 @@ def validate_url(url: object) -> str:
         raise UnsafeURLError("the URL is longer than 2048 characters")
     if any(ch.isspace() or ord(ch) < 0x20 or ord(ch) == 0x7F for ch in url):
         raise UnsafeURLError("the URL contains whitespace or control characters")
+    try:
+        url.encode("utf-8")
+    except UnicodeEncodeError:
+        raise UnsafeURLError("the URL is not valid Unicode (it contains a lone surrogate)") from None
     try:
         parts = urllib.parse.urlsplit(url)
         port = parts.port
@@ -264,6 +284,24 @@ def validate_url(url: object) -> str:
     if port is not None and port == 0:
         raise UnsafeURLError("port 0 is refused")
     return ascii_host
+
+
+def ascii_url(url: str) -> str:
+    """The URL as it is sent: an ASCII URL unchanged; otherwise a non-ASCII host in its IDNA form
+    and every other non-ASCII character as the percent-encoded bytes of its UTF-8 encoding.
+
+    ``%`` and the other ASCII punctuation are kept, so escapes already in the URL are not encoded
+    twice. Raises :class:`UnsafeURLError` when the URL fails :func:`validate_url`.
+    """
+    ascii_host = validate_url(url)
+    if url.isascii():
+        return url
+    start = url.index("//") + 2  # validate_url guarantees an https://host URL
+    end = next((i for i in range(start, len(url)) if url[i] in "/?#"), len(url))
+    host, colon, port = url[start:end].partition(":")
+    if not host.isascii():
+        host = ascii_host
+    return url[:start] + host + colon + port + urllib.parse.quote(url[end:], safe=string.punctuation)
 
 
 def registrable_domain(host: str) -> str:
@@ -339,14 +377,22 @@ def build_opener() -> urllib.request.OpenerDirector:
 
 
 def _read_capped(response: Any, max_bytes: int, deadline: float, url: str, timeout: float) -> bytes:
+    """Read the body in chunks, checking the size cap and the deadline after every read.
+
+    ``read1`` makes at most one ``recv`` per call, so a server that sends one byte at a time cannot
+    keep a single read waiting for a whole chunk: each read waits at most one socket timeout.
+    """
     chunks: list[bytes] = []
     total = 0
     while True:
         try:
-            chunk = response.read(_CHUNK_SIZE)
-        except (OSError, http.client.HTTPException) as exc:
+            chunk = response.read1(_CHUNK_SIZE)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
             raise FetchError(f"reading the response failed: {exc}", url=url) from None
         if not chunk:
+            missing = getattr(response, "length", None)
+            if isinstance(missing, int) and missing > 0:
+                raise FetchError(f"the response ended {missing} bytes short of its Content-Length", url=url)
             return b"".join(chunks)
         total += len(chunk)
         if total > max_bytes:
@@ -369,15 +415,17 @@ def https_fetch(
 
     Redirects are followed by hand, at most ``max_redirects`` times, and only to https URLs within
     the registrable domain of ``url``. Only HTTP 200 is accepted. The body is read in chunks and
-    the fetch fails as soon as it exceeds ``max_bytes``. ``timeout`` bounds the whole fetch.
+    the fetch fails as soon as it exceeds ``max_bytes``. ``timeout`` is checked before every request
+    and after every read of the body; see docs/spec/watch-canonicalization.md, section 3.5, for what
+    it does not bound. A URL with non-ASCII characters is sent in its :func:`ascii_url` form.
+    Every failure is raised as :class:`FetchError`.
     """
     try:
-        validate_url(url)
+        current = ascii_url(url)
     except UnsafeURLError as exc:
         raise FetchError(f"refused URL: {exc}", url=url) from None
     opener = opener if opener is not None else build_opener()
     deadline = time.monotonic() + timeout
-    current = url
     for hop in range(max_redirects + 1):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -407,7 +455,7 @@ def https_fetch(
             continue
         except UnsafeURLError as exc:
             raise FetchError(f"refused connection: {exc}", url=current) from None
-        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
             reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
             raise FetchError(f"request failed: {reason}", url=current) from None
         with response:
@@ -511,29 +559,52 @@ def _media_type(content_type: str | None) -> str:
     return (content_type or "").split(";", 1)[0].strip().lower()
 
 
+# Codecs that exist only on Windows. Their labels (mbcs, ansi, dbcs, oem) are ignored everywhere, so
+# the canonical form does not depend on the operating system.
+_PLATFORM_CODECS = frozenset({"mbcs", "oem"})
+
+
 def _codec_name(label: str | None) -> str | None:
     if not label:
         return None
     try:
-        return codecs.lookup(label.strip().lower()).name
+        name = codecs.lookup(label.strip().lower()).name
     except LookupError:
+        return None
+    return None if name in _PLATFORM_CODECS else name
+
+
+def _decode_as(body: bytes, encoding: str | None) -> str | None:
+    """``body`` decoded with replacement characters, or None when ``encoding`` cannot decode text.
+
+    The label comes from the server. Python's codec registry also holds binary transforms such as
+    base64 and zlib (LookupError) and codecs such as idna and undefined that refuse replacement or
+    always fail (UnicodeError); a label naming one of them is treated as if it were absent.
+    """
+    if encoding is None:
+        return None
+    try:
+        return body.decode(encoding, errors="replace")
+    except (LookupError, UnicodeError):
         return None
 
 
 def decode_text(body: bytes, content_type: str | None = None) -> str:
     """Decode a text response: byte-order mark, then the charset parameter, then a ``<meta>`` charset
-    in the first 1024 bytes, then UTF-8. Undecodable bytes become U+FFFD."""
+    in the first 1024 bytes, then UTF-8. Undecodable bytes become U+FFFD. A charset label that does
+    not name a usable text encoding is skipped, so this never raises."""
     for bom, encoding in _BOMS:
         if body.startswith(bom):
             return body[len(bom) :].decode(encoding, errors="replace")
     match = _CHARSET_PARAM_RE.search(content_type or "")
-    encoding = _codec_name(match.group(1) if match else None)
-    if encoding is None:
+    text = _decode_as(body, _codec_name(match.group(1) if match else None))
+    if text is None:
         meta = _META_CHARSET_RE.search(body[:1024])
         encoding = _codec_name(meta.group(1).decode("ascii") if meta else None)
         if encoding in ("utf-16-le", "utf-16-be", "utf-16"):
             encoding = "utf-8"  # a charset found by an ASCII prescan cannot be UTF-16
-    return body.decode(encoding or "utf-8", errors="replace")
+        text = _decode_as(body, encoding)
+    return text if text is not None else body.decode("utf-8", errors="replace")
 
 
 class _VisibleTextParser(HTMLParser):
@@ -681,7 +752,12 @@ def _entry_timestamp(entry: ElementTree.Element) -> str:
 
 
 def feed_canonical_lines(body: bytes) -> str:
-    """Canonical form of an Atom or RSS feed: one ``identifier|timestamp`` line per entry, sorted."""
+    """Canonical form of an Atom or RSS feed: one ``identifier|timestamp`` line per entry, sorted.
+
+    Every entry needs an identifier and at least one entry needs a timestamp. Without them the
+    lines would record little more than the number of entries, and replaced or amended entries
+    would keep the hash.
+    """
     root = _parse_xml(body)
     if root.tag == _ATOM + "feed":
         entries = root.findall(_ATOM + "entry")
@@ -693,7 +769,24 @@ def feed_canonical_lines(body: bytes) -> str:
         raise CanonicalizationError(f"the document is not an Atom or RSS feed (root element {root.tag!r})")
     if not entries:
         raise CanonicalizationError("the feed has no entries")
-    return "\n".join(sorted(f"{_entry_identifier(entry)}|{_entry_timestamp(entry)}" for entry in entries))
+    lines: list[str] = []
+    dated = False
+    for number, entry in enumerate(entries, start=1):
+        identifier = _entry_identifier(entry)
+        if not identifier:
+            raise CanonicalizationError(
+                f"feed entry {number} has no identifier (no Atom id or link, RSS guid or link, or rdf:about), "
+                "so the feed cannot show which entries changed; use the api feed type to hash its whole text"
+            )
+        timestamp = _entry_timestamp(entry)
+        dated = dated or bool(timestamp)
+        lines.append(f"{identifier}|{timestamp}")
+    if not dated:
+        raise CanonicalizationError(
+            "no feed entry has a date (Atom updated or published, RSS pubDate, or dc:date), "
+            "so the feed cannot show when entries change; use the api feed type to hash its whole text"
+        )
+    return "\n".join(sorted(lines))
 
 
 def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -709,8 +802,25 @@ def _refuse_constant(name: str) -> Any:
     raise ValueError(f"non-standard JSON constant {name}")
 
 
+def xml_canonical_text(body: bytes) -> str:
+    """Text content of an XML document: every text node, CDATA included, joined with a space and
+    normalized. Attributes, comments and processing instructions are not part of it. The body is
+    parsed as bytes, so its encoding comes from the byte-order mark or the XML declaration."""
+    text = normalize_text(" ".join(_parse_xml(body).itertext()))
+    if not text:
+        raise CanonicalizationError("the XML document has no text content")
+    return text
+
+
+def _is_xml(media: str, text: str) -> bool:
+    if media in _HTML_MEDIA_TYPES:
+        return False
+    return media in ("application/xml", "text/xml") or media.endswith("+xml") or text.startswith("<?xml")
+
+
 def api_canonical(body: bytes, content_type: str | None = None) -> str:
-    """Canonical form of an API response: canonical JSON when the response is JSON, else the HTML text rule."""
+    """Canonical form of an API response: canonical JSON for JSON, the text content for XML, else
+    the HTML text rule."""
     text = decode_text(body, content_type)
     media = _media_type(content_type)
     if media == "application/json" or media.endswith("+json") or text.lstrip()[:1] in ("{", "["):
@@ -719,6 +829,8 @@ def api_canonical(body: bytes, content_type: str | None = None) -> str:
             return json.dumps(value, sort_keys=True, separators=(",", ":"))
         except (ValueError, RecursionError) as exc:
             raise CanonicalizationError(f"invalid JSON: {exc}") from None
+    if _is_xml(media, text):
+        return xml_canonical_text(body)
     return html_canonical_text(text)
 
 
@@ -787,7 +899,8 @@ def _parse_watch_feed(sid: str, path: Path, watch_feed: Any, allow_missing_hash:
         problems.append(f"{label}.content_hash must have the form sha256:<64 lowercase hex digits>")
     if problems:
         return None, problems
-    return Feed(sid, path, feed_type, url, selector, recorded), []
+    status = watch_feed.get("watch_status")
+    return Feed(sid, path, feed_type, url, selector, recorded, status if isinstance(status, str) else None), []
 
 
 def load_feeds(root: Path, source_ids: Sequence[str] | None = None, *, allow_missing_hash: bool = False) -> tuple[list[Feed], list[str]]:
@@ -801,7 +914,11 @@ def load_feeds(root: Path, source_ids: Sequence[str] | None = None, *, allow_mis
         return [], [f"no {Layout.SOURCES} directory under {root}"]
     problems: list[str] = []
     records: dict[str, tuple[Path, dict[str, Any]]] = {}
-    for path in sorted(directory.iterdir()):
+    try:
+        paths = sorted(directory.iterdir())
+    except OSError as exc:
+        return [], [f"cannot list {Layout.SOURCES}: {exc}"]
+    for path in paths:
         if path.name.startswith(".") or path.suffix != ".yaml":
             continue
         label = f"{Layout.SOURCES}/{path.name}"
@@ -810,7 +927,7 @@ def load_feeds(root: Path, source_ids: Sequence[str] | None = None, *, allow_mis
             continue
         try:
             doc = load_yaml(path)
-        except (DuplicateKeyError, yaml.YAMLError, UnicodeDecodeError) as exc:
+        except (DuplicateKeyError, yaml.YAMLError, UnicodeDecodeError, OSError) as exc:
             problems.append(f"[{label}] cannot be read: {exc}")
             continue
         if not isinstance(doc, dict) or not isinstance(doc.get("id"), str):
@@ -840,16 +957,35 @@ def load_feeds(root: Path, source_ids: Sequence[str] | None = None, *, allow_mis
 
 
 def observe(feed: Feed, fetcher: Fetcher, timeout: float) -> Observation:
-    """Fetch a feed once and hash its canonical form; failures are recorded, not raised."""
+    """Fetch a feed once and hash its canonical form; failures are recorded, not raised.
+
+    The response is untrusted input. Any failure to fetch or canonicalize it becomes an error
+    observation, which the caller reports as ``watch_error``, so one odd response can neither end
+    the run nor be read as drift. Only :class:`WatchConfigError` propagates.
+    """
     try:
         response = fetcher(feed.url, timeout=timeout, accept=ACCEPT_HEADERS[feed.feed_type])
     except FetchError as exc:
         return Observation(final_url=exc.url, status=exc.status, content_type=exc.content_type, error=str(exc))
+    except WatchConfigError:
+        raise
+    except Exception as exc:
+        return Observation(error=f"the fetch failed unexpectedly: {type(exc).__name__}: {exc}")
     observation = Observation(final_url=response.final_url, status=response.status, content_type=response.content_type, size=len(response.body))
     try:
-        observation.hash = content_hash(feed.feed_type, response.body, response.content_type, feed.selector)
+        canonical = canonical_form(feed.feed_type, response.body, response.content_type, feed.selector)
     except CanonicalizationError as exc:
         observation.error = str(exc)
+        return observation
+    except WatchConfigError:
+        raise
+    except Exception as exc:
+        observation.error = f"the response could not be canonicalized: {type(exc).__name__}: {exc}"
+        return observation
+    observation.hash = "sha256:" + hashlib.sha256(canonical).hexdigest()
+    observation.canonical_length = len(canonical)
+    if feed.feed_type != "pdf_sha256":
+        observation.canonical_excerpt = canonical.decode("utf-8", errors="replace")[:EXCERPT_CHARS]
     return observation
 
 
@@ -1031,9 +1167,11 @@ def planned_updates(result: CheckResult, today: dt.date) -> dict[str, str]:
     """The watch_feed fields that ``--update`` writes for a result.
 
     ok: last_checked and watch_status: ok. accepted: the new content_hash, last_checked and
-    watch_status: ok. drift, unstable and watch_error: watch_status: watch_error only, so the
-    recorded hash stays the last human-verified baseline and last_checked stays the date of the
-    last successful check. Manual feeds are never written.
+    watch_status: ok. drift: watch_status: drift. unstable and watch_error: watch_status:
+    watch_error, except that a recorded drift stays, because a check that could not be completed
+    says nothing about the text and must not hide a confirmed change. In every case but ok and
+    accepted, the recorded hash stays the last human-verified baseline and last_checked stays the
+    date of the last successful check. Manual feeds are never written.
     """
     if result.feed.feed_type == MANUAL or result.outcome == MANUAL:
         return {}
@@ -1041,39 +1179,68 @@ def planned_updates(result: CheckResult, today: dt.date) -> dict[str, str]:
         return {"last_checked": today.isoformat(), "watch_status": OK}
     if result.outcome == ACCEPTED and result.observed_hash:
         return {"content_hash": result.observed_hash, "last_checked": today.isoformat(), "watch_status": OK}
+    if result.outcome == DRIFT:
+        return {"watch_status": DRIFT}
+    if result.feed.recorded_status == DRIFT:
+        return {}
     return {"watch_status": WATCH_ERROR}
+
+
+def _strict_source_document(text: str, what: str) -> dict[str, Any]:
+    """Parse source text with the loader that rejects duplicate keys; WatchConfigError on any problem."""
+    try:
+        doc = load_yaml_text(text)
+    except (DuplicateKeyError, yaml.YAMLError) as exc:
+        raise WatchConfigError(f"{what} does not parse with the strict loader ({exc}); nothing was written") from None
+    if not isinstance(doc, dict) or not isinstance(doc.get("watch_feed"), dict):
+        raise WatchConfigError(f"{what} has no watch_feed mapping; nothing was written")
+    return doc
+
+
+def _verified_rewrite(original: str, updates: Mapping[str, str], what: str) -> tuple[str, list[str]]:
+    """Rewrite ``original`` and check, in memory, that the result parses to the expected document.
+
+    Returns the new text and the changed fields. Raises :class:`WatchConfigError` when the edit
+    cannot be made line by line or would change anything but the intended values.
+    """
+    new_text, changed = rewrite_watch_feed(original, updates)
+    if not changed:
+        return new_text, changed
+    expected = copy.deepcopy(_strict_source_document(original, what))
+    for key in changed:
+        expected["watch_feed"][key] = updates[key]
+    if _strict_source_document(new_text, f"{what}, once rewritten,") != expected:
+        raise WatchConfigError(f"{what}: the rewritten file does not parse to the expected document; nothing was written")
+    return new_text, changed
 
 
 def apply_updates(path: Path, updates: Mapping[str, str]) -> list[str]:
     """Rewrite the watch_feed fields of one source file in place and return the fields that changed.
 
-    The new text is written to a temporary file next to the source, parsed back with the strict
-    YAML loader and compared with the expected document before it replaces the original.
+    The file is read once. The rewritten text is parsed with the strict YAML loader and compared
+    with the expected document in memory, then written to a temporary file next to the source,
+    which must read back byte for byte before it replaces the original. Any failure leaves the
+    source untouched and raises :class:`WatchConfigError`.
     """
     if not updates:
         return []
     if path.is_symlink():
         raise WatchConfigError(f"{path} is a symlink; refusing to write through it")
     original = path.read_bytes().decode("utf-8")
-    new_text, changed = rewrite_watch_feed(original, updates)
+    new_text, changed = _verified_rewrite(original, updates, str(path))
     if not changed:
         return []
-    before = load_yaml(path)
-    if not isinstance(before, dict) or not isinstance(before.get("watch_feed"), dict):
-        raise WatchConfigError(f"{path} has no watch_feed mapping")
-    expected = copy.deepcopy(before)
-    for key in changed:
-        expected["watch_feed"][key] = updates[key]
+    data = new_text.encode("utf-8")
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
     try:
         with os.fdopen(fd, "wb") as handle:
-            handle.write(new_text.encode("utf-8"))
+            handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
         os.chmod(tmp_path, stat.S_IMODE(path.stat().st_mode))
-        if load_yaml(tmp_path) != expected:
-            raise WatchConfigError(f"{path}: the rewritten file does not parse to the expected document; nothing was written")
+        if tmp_path.read_bytes() != data:
+            raise WatchConfigError(f"{path}: the temporary file does not hold the verified text; nothing was written")
         os.replace(tmp_path, path)
     finally:
         if tmp_path.exists():
@@ -1104,8 +1271,14 @@ def _report_problems(problems: Sequence[str], as_json: bool, stderr: TextIO) -> 
 
 
 def _preflight(feeds: Sequence[Feed], will_write: bool) -> list[str]:
-    """Problems that can be found before any network access: selectors and editable YAML."""
+    """Problems that can be found before any network access: selectors and editable YAML.
+
+    When results will be written, every field is rewritten in memory with placeholder values and the
+    result is parsed and compared exactly as :func:`apply_updates` does, so a file the watcher could
+    not update is reported before anything is fetched.
+    """
     problems: list[str] = []
+    placeholders = {"content_hash": "sha256:" + "0" * 64, "last_checked": "1970-01-01", "watch_status": WATCH_ERROR}
     for feed in feeds:
         if feed.feed_type == MANUAL:
             continue
@@ -1115,12 +1288,11 @@ def _preflight(feeds: Sequence[Feed], will_write: bool) -> list[str]:
             except WatchConfigError as exc:
                 problems.append(f"[{feed.source_id}] {exc}")
         if will_write and feed.path is not None:
-            dummy = {"content_hash": "sha256:" + "0" * 64, "last_checked": "1970-01-01", "watch_status": WATCH_ERROR}
             try:
                 if feed.path.is_symlink():
                     raise WatchConfigError("the file is a symlink; refusing to write through it")
-                rewrite_watch_feed(feed.path.read_bytes().decode("utf-8"), dummy)
-            except (WatchConfigError, UnicodeDecodeError) as exc:
+                _verified_rewrite(feed.path.read_bytes().decode("utf-8"), placeholders, "the source file")
+            except (WatchConfigError, UnicodeDecodeError, OSError) as exc:
                 problems.append(f"[{feed.source_id}] cannot be updated in place: {exc}")
     return problems
 
@@ -1131,6 +1303,35 @@ def _describe(result: CheckResult) -> str:
     if result.outcome == MANUAL:
         return result.detail
     return f"{where}: {result.detail}"
+
+
+# Characters of remote text that could act on a terminal or reorder what is shown: C0 and C1
+# controls, DEL, and the bidirectional embedding, override and isolate controls.
+_TERMINAL_UNSAFE = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]")
+
+
+def _quoted(text: str) -> str:
+    """Remote text as a double-quoted string that is safe to print to a terminal."""
+    return _TERMINAL_UNSAFE.sub(lambda match: f"\\u{ord(match.group()):04x}", json.dumps(text, ensure_ascii=False))
+
+
+def _canonical_summary(observation: Observation) -> str | None:
+    """One line saying how much was hashed and how it begins, or None when nothing was hashed."""
+    if observation.canonical_length is None:
+        return None
+    if observation.canonical_excerpt is None:
+        return f"canonical form: the {observation.canonical_length}-byte file itself"
+    excerpt = observation.canonical_excerpt
+    if len(excerpt.encode("utf-8")) < observation.canonical_length:
+        return f"canonical text, {observation.canonical_length} bytes, first {len(excerpt)} characters: {_quoted(excerpt)}"
+    return f"canonical text, {observation.canonical_length} bytes: {_quoted(excerpt)}"
+
+
+_NOT_THE_TEXT = "if it is not the text you mean to watch (a cookie wall, a bot check, an error page, or the wrong part of the page)"
+_READ_BEFORE_RECORDING = f"Read the canonical text before recording this hash: {_NOT_THE_TEXT}, choose a selector or another URL instead."
+_READ_BEFORE_COMMITTING = (
+    f"Read the canonical text of each accepted source before committing: {_NOT_THE_TEXT}, revert the change and choose a selector or another URL."
+)
 
 
 def run_watch(
@@ -1171,7 +1372,10 @@ def run_watch(
     for result in results:
         if accept and result.outcome == DRIFT:
             result.outcome = ACCEPTED
-            result.detail = f"recorded {result.observed_hash} as the new baseline (was {result.feed.recorded_hash})"
+            if result.feed.recorded_hash is None:
+                result.detail = f"recorded {result.observed_hash} as the first baseline"
+            else:
+                result.detail = f"recorded {result.observed_hash} as the new baseline (was {result.feed.recorded_hash})"
 
     day = today or _today()
     written: list[CheckResult] = []
@@ -1181,7 +1385,7 @@ def run_watch(
                 continue
             try:
                 result.updated_fields = apply_updates(result.feed.path, planned_updates(result, day))
-            except WatchConfigError as exc:
+            except (WatchConfigError, OSError) as exc:
                 problems.append(f"[{result.feed.source_id}] {exc}")
             if result.updated_fields:
                 written.append(result)
@@ -1204,6 +1408,11 @@ def run_watch(
     width = max((len(r.feed.source_id) for r in results), default=0)
     for result in results:
         print(f"{result.outcome:<11} {result.feed.source_id:<{width}}  {_describe(result)}", file=stdout)
+        canonical = _canonical_summary(result.observations[0]) if result.outcome == ACCEPTED else None
+        if canonical:
+            print(f"{'':<11} {'':<{width}}  {canonical}", file=stdout)
+    if counts[ACCEPTED]:
+        print(_READ_BEFORE_COMMITTING, file=stdout)
     summary = ", ".join(f"{counts[o]} {o}" for o in OUTCOMES if counts[o])
     print(f"Checked {len(results)} source(s) with {CANONICALIZATION}: {summary or 'nothing to check'}.", file=stdout)
     if counts[DRIFT]:
@@ -1277,6 +1486,8 @@ def run_probe(
             "fetches": [first.as_dict(), second.as_dict()],
             "stable": stable,
             "content_hash": first.hash if stable else None,
+            "canonical_length": first.canonical_length if stable else None,
+            "canonical_excerpt": first.canonical_excerpt if stable else None,
         }
         print(json.dumps(report, indent=2, ensure_ascii=False), file=stdout)
         return code
@@ -1285,8 +1496,12 @@ def run_probe(
         status = f"HTTP {obs.status}" if obs.status is not None else "no response"
         facts = f"{status}, {obs.content_type or 'no content type'}" + (f", {obs.size} bytes" if obs.size is not None else "")
         print(f"  fetch {number}: {facts}: {obs.hash or 'ERROR ' + str(obs.error)}", file=stdout)
+        canonical = _canonical_summary(obs)
+        if canonical:
+            print(f"           {canonical}", file=stdout)
     if stable:
         print(f"stable: both fetches agree. To watch this page, record content_hash: {first.hash}", file=stdout)
+        print(_READ_BEFORE_RECORDING, file=stdout)
     elif first.error is None and second.error is None:
         print(f"unstable: the hashes differ {confirm_delay:g}s apart; this page is not stable under {CANONICALIZATION}", file=stdout)
     else:
@@ -1315,7 +1530,23 @@ def _non_negative_seconds(value: str) -> float:
 
 
 def cmd_watch(args: argparse.Namespace) -> int:
-    """Entry point of ``lgrc watch``."""
+    """Entry point of ``lgrc watch``.
+
+    Exit code 1 means confirmed drift and nothing else. An unexpected internal error is printed with
+    its traceback and exits with 2, not with the interpreter's default 1, which automation would read
+    as drift. Usage and configuration errors (ValueError) are left to ``lgrc``'s handler (exit 2).
+    """
+    try:
+        return _watch_command(args)
+    except ValueError:
+        raise
+    except Exception:
+        traceback.print_exc(file=sys.stderr)
+        print("FAILED: internal error in lgrc watch (traceback above); exiting with 2 so that it is not read as drift", file=sys.stderr)
+        return EXIT_CONFIG
+
+
+def _watch_command(args: argparse.Namespace) -> int:
     if args.probe is not None:
         conflicts = [flag for flag, value in (("--source", args.sources), ("--update", args.update), ("--accept", args.accept)) if value]
         if conflicts:
@@ -1349,11 +1580,12 @@ outcomes:
   watch_error  a fetch failed or the response could not be canonicalized
   manual       feed_type manual: not fetched
 
---update writes watch_status (and, on ok, last_checked) into the source files; a drifted
-hash is never recorded automatically. After re-verifying a drifted source against the
-official text, record its new baseline with --source ID --accept.
+--update writes watch_status (ok, drift or watch_error) and, on ok, last_checked into the
+source files; a drifted hash is never recorded automatically. After re-verifying a drifted
+source against the official text, record its new baseline with --source ID --accept.
+Before recording a baseline, read the canonical text that --probe and --accept print.
 
-exit codes: 0 ok or manual only, 1 drift, 2 usage or configuration error,
+exit codes: 0 ok or manual only, 1 drift, 2 usage, configuration or internal error,
 3 no drift but at least one feed could not be checked.
 See docs/spec/watch-canonicalization.md."""
 
