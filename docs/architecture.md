@@ -87,24 +87,40 @@ An exception can waive only a `waivable: true` control. It is pinned to the UUID
 
 ## Evaluation semantics
 
-`evaluate(graph, context, overlay, system_id)` is deterministic: the same inputs always give the same output. For each active principle, in id order:
+`evaluate(graph, context, overlay, system_id)` is deterministic: the same inputs always give the same output. When the engine cannot tell what a context means, it refuses to answer rather than guess.
 
-1. **Jurisdiction and nexus.** With `required_nexus: [any]`, the principle matches if any context jurisdiction or nexus code falls under its jurisdictions. With specific nexus kinds, only codes in those nexus buckets count; if the context gives no nexus data, the principle does not match.
-2. **Transfer scope.** If the principle is limited to outbound transfers, at least one data flow must leave one of its jurisdictions.
-3. **Roles and AI tier.** At least one context role must be listed; the AI risk tier must match if the principle names tiers.
+**Input checks.** A context is rejected, with every problem listed, if it names an unknown trigger, actor role, metric, nexus kind, domain, risk appetite or AI risk tier (the error lists the valid or closest names), gives a metric that is not a finite number or falls below the metric's minimum, has an invalid `as_of_date`, or uses a jurisdiction code that is neither an ISO 3166 code nor a bloc defined in `taxonomy/jurisdictions.yaml`. Known aliases are accepted and reported in `jurisdiction_notices`: `UK` becomes `GB` and `EL` becomes `GR`. A `system_id` must name a system in the overlay; that system's roles, nexus and AI risk tier then replace the context's.
+
+**Risk appetite.** For each domain, the effective appetite is the most conservative of what the context states and what the overlay declares. A context can make an answer stricter than the organization's policy, never looser. When neither states an appetite, it is conservative. The result reports the appetite used for every domain in `effective_appetites`.
+
+For each active principle, in id order:
+
+1. **Jurisdiction and nexus.** With `required_nexus: [any]`, the principle is a candidate if any context jurisdiction or nexus code falls under its jurisdictions. With specific nexus kinds, only codes supplied under those kinds count. If those kinds were not supplied at all, but the context touches the principle's jurisdictions, the principle is kept as undetermined and listed in `unknown_nexus_principles` with the missing kinds. It is not dropped.
+2. **Transfer scope.** If the principle is limited to outbound transfers, at least one data flow must leave one of its jurisdictions. Without flows in the context, the overlay's flows are used.
+3. **Roles and AI tier.** If the principle lists actor roles, at least one context role must be among them; the AI risk tier must match if the principle names tiers.
 4. **Conditions.** The trigger conditions, or one of the alternative groups, must hold.
 5. **In force.** At least one mandating source (or any source, if none mandates) must be in force on `as_of_date`, including the effective dates of the cited anchors.
-6. **Thresholds.** Each threshold is true, false or unknown. False excludes the principle. Unknown, because a metric was not supplied, puts it in `unknown_threshold_principles` instead of silently dropping it.
+6. **Thresholds.** Each threshold is true, false or unknown. False excludes the principle. Unknown, because a metric was not supplied, puts it in `unknown_threshold_principles` with the missing metrics.
 
-For each matched principle, its controls are required, except controls validly waived by the overlay. Then, for each conflict whose principles all matched and whose trigger guard holds:
+An undetermined principle is not reported as matched and adds no controls. `needs_more_information` is then true, so the caller knows the answer is incomplete and what to supply.
 
-- the **effective appetite** is the most conservative appetite among the domains involved;
+For each matched principle, its controls are required, except controls the overlay validly waived. The overlay can waive a control only if it is `waivable`, the exception was approved for the principle's current UUID, and the exception has not expired on `as_of_date`. Every exception that does not apply is listed in `exception_warnings` with the reason.
+
+Then, for each conflict whose trigger guard holds:
+
+- if some of its principles are undetermined and the rest matched, the conflict is listed in `potential_conflicts` and is not resolved;
+- if all of its principles matched, the **effective appetite** is the most conservative appetite among the domains involved;
 - resolution paths are tried in priority order; with `first_match`, the first matching path wins;
 - the selected paths' safeguards become required controls;
-- a `conditional_hold_with_escalation` path requires escalation;
-- **if no path matches, escalation is required.** An unresolved conflict always goes to a person.
+- **escalation is required** when no path matches, when a `conditional_hold_with_escalation` path is selected, or when the effective appetite is conservative. An unresolved conflict always goes to a person.
 
-The result lists matched principles with their UUIDs, undetermined principles and their missing metrics, conflicts and selected paths, required and waived controls, exceptions that were not applied and why, translation and drift notices, citations with URLs, and whether escalation is required. It also carries the digest of the graph it came from.
+The result lists matched principles with their UUIDs and review status, undetermined principles with what is missing, matched and potential conflicts with the selected paths, the effective appetites, required and waived controls, exceptions that were not applied and why, citations with URLs, and whether escalation is required. It carries the digest of the graph it came from and these notices:
+
+- `jurisdiction_notices`: aliases that were normalized, and every context jurisdiction that no principle in the graph covers. An empty result for such a jurisdiction does not mean there are no obligations there; it means the library has nothing on it yet.
+- `translation_notices`: cited sources that list an unofficial translation, which is not legally binding.
+- `source_drift_warnings`: cited sources whose watch reported a change (`drift`) or a failed check (`watch_error`).
+- `review_warnings`: principles and conflicts whose `next_review_due` date, and sources whose next watch check, fell before the evaluation date.
+- `principle_review`: for each matched or undetermined principle, its maturity, review method and whether it was drafted with AI assistance. `verified` is true only for a `stable` principle with a qualified legal review.
 
 ## Identity and drift
 
@@ -114,9 +130,16 @@ Each compiled principle gets a UUIDv5 computed over its normative content: appli
 
 An eval is a realistic scenario with the exact expected outcome. Evals run on every build, so a change that alters a legal outcome fails CI until the expected outcome is updated on purpose.
 
+## Interfaces
+
+- **CLI.** `lgrc validate`, `build`, `check`, `evaluate`, `diff`, `freshness` and `new`.
+- **MCP server** (`lgrc mcp`, optional `mcp` extra). Read-only tools that let AI agents evaluate a context and look up principles, sources and conflicts. Every answer carries the graph digest and the review status of what it cites. See [mcp.md](mcp.md).
+- **Source watch** (`lgrc watch`, optional `watch` extra). Fetches each source's watch feed, canonicalizes it and compares the hash with the recorded one, so a change in the official text is flagged for review. See [watch-canonicalization.md](spec/watch-canonicalization.md).
+- **OSCAL export** (`lgrc export oscal-catalog`). Writes the library as an OSCAL catalog so GRC tools that read OSCAL can import it. See [oscal.md](interop/oscal.md).
+
 ## Supply-chain guards
 
-The compiler rejects symlinks, duplicate YAML keys, files with unexpected extensions, unfinished `TODO` scaffolds, hook rules that use network or host builtins, Semgrep autofix directives, and regular expressions prone to catastrophic backtracking. Source URLs must be HTTPS and cannot be IP literals or `localhost`. CI compiles both sides of a pull request and lists every jurisdiction whose outcome may change.
+The compiler rejects symlinks, duplicate YAML keys, files with unexpected extensions, file names that differ from record ids, unfinished `TODO` scaffolds, hook rules that use network or host builtins, Semgrep autofix directives, and regular expressions prone to catastrophic backtracking. Jurisdiction codes in library records must be canonical: an alias such as `UK` or a bloc missing from the taxonomy is an error. A safeguard defined differently in two resolution paths, and a control or safeguard id that reuses a principle or conflict id, are errors too. Source URLs must be HTTPS and cannot be IP literals or `localhost`. CI compiles both sides of a pull request and lists every jurisdiction whose outcome may change.
 
 ## Repository layout
 
