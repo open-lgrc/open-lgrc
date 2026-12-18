@@ -12,32 +12,46 @@ The mapping in brief (docs/interop/oscal.md has the full table and lists what is
   path that lists it is selected;
 * one back-matter resource per source, cited from controls through ``rel="reference"`` links.
 
-The export is a pure function of the graph: no clock, no randomness, no network access. The same
+The exporter reads compiled Open LGRC 0.1 graphs only. A graph of another version, a missing
+section, a field of the wrong type or a reference to a record that is not in the graph is refused
+with :class:`OscalExportError`; it is never exported as a partial or empty catalog.
+
+The mapping is a pure function of the graph: no clock, no randomness, no network access. The same
 graph always gives byte-identical JSON, and every UUID is a UUIDv5 under the Open LGRC namespace.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import hashlib
 import json
+import math
+import os
 import re
+import secrets
 import sys
 import uuid
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
+
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 from .. import __version__
-from ..constants import APPETITES, DOMAINS, OPEN_LGRC_NAMESPACE, Layout
+from ..constants import AI_RISK_TIERS, APPETITES, DOMAINS, OPEN_LGRC_NAMESPACE, SCHEMA_VERSION, Layout
+from ..engine import NEXUS_KINDS
 from ..io import DuplicateKeyError
 
 __all__ = [
     "DEFAULT_OUTPUT",
+    "ESCALATION_RULES",
     "LGRC_NS",
     "OSCAL_VERSION",
+    "REPOSITORY_URL",
     "OscalExportError",
     "build_catalog",
     "load_compiled_graph",
@@ -51,8 +65,14 @@ __all__ = [
 # official catalog JSON schema, vendored in tests/fixtures/oscal/.
 OSCAL_VERSION = "1.2.3"
 
-# Namespace of every Open LGRC-specific prop and part name in the export.
-LGRC_NS = "https://github.com/royazr/open-lgrc/ns/oscal"
+# Namespace of every Open LGRC-specific prop and part name in the export. It is a URN, so it does
+# not depend on where the project is hosted (docs/adr/0002). It is stable: OSCAL consumers key on a
+# prop's ns and name, so changing it would break them.
+LGRC_NS = "urn:open-lgrc:ns:oscal"
+
+# The project's repository, as pyproject.toml gives it under [project.urls] Homepage. This is the
+# only repository URL in the module.
+REPOSITORY_URL = "https://github.com/open-lgrc/open-lgrc"
 
 # NIST RMF namespace. OSCAL expects the assessment ``method`` property in it.
 RMF_NS = "http://csrc.nist.gov/ns/rmf"
@@ -70,16 +90,26 @@ CATALOG_REMARKS = (
     "how the record was checked against the official text.\n\n"
     "Applicability, thresholds and conflict resolution are evaluated by the Open LGRC engine; this "
     "catalog describes them in prose only. The mapping is documented in docs/interop/oscal.md of "
-    "https://github.com/royazr/open-lgrc."
+    f"{REPOSITORY_URL}."
 )
 
 CONFLICTS_GROUP_ID = "conflicts"
 
 CONFLICTS_OVERVIEW = (
     "Each control in this group is a conflict-resolution rule, not a standalone requirement. It is "
-    "active only when every principle in tension applies to the same context. Its child controls are "
-    "the safeguards of its resolution paths, and a safeguard is required only when a path that lists "
-    "it is selected. Every control in this group therefore carries the OSCAL status `conditional`."
+    "active only when every principle in tension applies to the same context and the rule's trigger "
+    "guard, if any, holds. Its child controls are the safeguards of its resolution paths, and a "
+    "safeguard is required only when a path that lists it is selected. Every control in this group "
+    "therefore carries the OSCAL status `conditional`."
+)
+
+# The cases in which the Open LGRC engine requires a person to decide an active conflict
+# (``escalation_required`` in its result), as engine.evaluate implements them. Every conflict
+# control lists them as statement items; tests/test_export_oscal.py checks them against the engine.
+ESCALATION_RULES = (
+    "No resolution path matches the context.",
+    "The effective risk appetite is conservative, whichever path is selected.",
+    "A selected path has the resolution mode `conditional_hold_with_escalation`.",
 )
 
 # Prefix for Open LGRC identifiers that are not valid OSCAL tokens. Open LGRC identifiers never
@@ -116,9 +146,44 @@ OSCAL_CONTROL_STATUS = {"draft": "experimental", "deprecated": "withdrawn"}
 
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": ">=", "lt": "<", "lte": "<=", "eq": "="}
 
+RESOLUTION_MODES = (
+    "override",
+    "synthesized_carveout",
+    "geo_partition_required",
+    "conditional_hold_with_escalation",
+    "concurrent_bounded_compliance",
+)
+
 # ASCII subset of the OSCAL token datatype (an XML NCName). Every match is a valid OSCAL token.
 _TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9._-]*")
 _ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+# White space in Python's sense or in ECMA-262's, whose regular expressions the OSCAL schema's
+# patterns use. U+FEFF is white space only in ECMA-262; U+001C to U+001F and U+0085 only in Python.
+_WHITESPACE_RE = re.compile(r"[\s\N{ZERO WIDTH NO-BREAK SPACE}]+")
+_EDGE_WHITESPACE_RE = re.compile(r"^[\s\N{ZERO WIDTH NO-BREAK SPACE}]+|[\s\N{ZERO WIDTH NO-BREAK SPACE}]+\Z")
+_SURROGATE_RE = re.compile("[\ud800-\udfff]")
+
+# RFC 3986, appendix A: an absolute URI, ``scheme ":" hier-part [ "?" query ] [ "#" fragment ]``.
+_PCT = r"%[0-9A-Fa-f]{2}"
+_UNRESERVED = r"A-Za-z0-9\-._~"
+_SUB_DELIMS = r"!$&'()*+,;="
+_PCHAR = rf"(?:[{_UNRESERVED}{_SUB_DELIMS}:@]|{_PCT})"
+_AUTHORITY = (
+    rf"(?:(?:[{_UNRESERVED}{_SUB_DELIMS}:]|{_PCT})*@)?"
+    rf"(?:\[[0-9A-Fa-f:.]+\]|(?:[{_UNRESERVED}{_SUB_DELIMS}]|{_PCT})*)"
+    r"(?::[0-9]*)?"
+)
+_URI_RE = re.compile(
+    r"[A-Za-z][A-Za-z0-9+\-.]*:"
+    rf"(?://{_AUTHORITY}(?:/{_PCHAR}*)*|/(?:{_PCHAR}+(?:/{_PCHAR}*)*)?|{_PCHAR}+(?:/{_PCHAR}*)*|)"
+    rf"(?:\?(?:{_PCHAR}|[/?])*)?"
+    rf"(?:#(?:{_PCHAR}|[/?])*)?"
+)
+# Characters a URI may contain outside an IP literal: the unreserved and reserved characters and
+# the "%" of a percent-encoding. quote() percent-encodes every other character as UTF-8, which
+# turns an IRI into a URI (RFC 3987, section 3.1).
+_URI_SAFE = "!#$&'()*+,/:;=?@~%"
 
 
 class OscalExportError(ValueError):
@@ -153,13 +218,21 @@ def load_compiled_graph(path: Path) -> tuple[dict[str, Any], str]:
     """Read a compiled graph file. Return the graph and ``sha256:<hex>`` of the file's bytes.
 
     The digest is computed like the engine's ``graph_digest``, so an evaluation result and an OSCAL
-    export of the same graph file carry the same digest. Duplicate JSON keys are rejected instead
-    of being resolved silently.
+    export of the same graph file carry the same digest. Duplicate JSON keys and the non-standard
+    constants ``NaN`` and ``Infinity`` are refused instead of being read silently.
     """
-    raw = path.read_bytes()
-    compiled = json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise OscalExportError(f"could not read {path}: {exc.strerror or exc}") from exc
+    try:
+        compiled = json.loads(raw, object_pairs_hook=_reject_duplicate_keys, parse_constant=_reject_constant)
+    except RecursionError:
+        raise OscalExportError(f"{path} is nested too deeply to be a compiled Open LGRC graph") from None
+    except ValueError as exc:
+        raise OscalExportError(f"{path} cannot be read as a compiled graph: {exc}") from exc
     if not isinstance(compiled, dict):
-        raise OscalExportError(f"{path} is not a compiled Open LGRC graph: expected a JSON object")
+        raise OscalExportError(f"{path}: expected a compiled Open LGRC graph (a JSON object), found {_json_type(compiled)}")
     return compiled, f"sha256:{hashlib.sha256(raw).hexdigest()}"
 
 
@@ -170,27 +243,20 @@ def build_catalog(compiled: Mapping[str, Any], graph_digest: str | None = None) 
     :func:`load_compiled_graph`. When it is omitted, it is computed over the graph serialized the
     way ``lgrc build`` writes it.
 
-    The catalog UUID is derived from the catalog's content, so it changes whenever the exported
-    content changes and stays the same when it does not.
+    The catalog UUID and ``metadata.version`` are derived from the catalog's content, so they
+    change whenever the exported content changes and stay the same when it does not.
 
-    Raises :class:`OscalExportError` when the graph has no valid reference date, refers to a record
-    it does not contain, or would give two OSCAL objects the same identifier.
+    Raises :class:`OscalExportError` when the input is not a compiled Open LGRC 0.1 graph, refers
+    to a record it does not contain, or would give invalid or ambiguous OSCAL.
     """
-    reference_date = _reference_date(compiled)
-    digest = graph_digest or _serialized_digest(compiled)
-    builder = _CatalogBuilder(compiled)
-
-    catalog: dict[str, Any] = {"uuid": "", "metadata": _metadata(compiled, reference_date, digest)}
-    groups = builder.groups()
-    if groups:
-        catalog["groups"] = groups
-    resources = builder.resources()
-    if resources:
-        catalog["back-matter"] = {"resources": resources}
-
-    _check_unique_ids(catalog)
-    catalog["uuid"] = _content_uuid(catalog)
-    return {"catalog": catalog}
+    try:
+        return _build_catalog(compiled, graph_digest)
+    except OscalExportError:
+        raise
+    except (KeyError, TypeError, AttributeError, IndexError, ValueError, RecursionError) as exc:
+        # The input checks leave nothing for this to catch. It is the last guard that keeps a
+        # malformed graph from ending in a traceback instead of a clear refusal.
+        raise OscalExportError(f"the graph cannot be exported ({type(exc).__name__}: {exc})") from exc
 
 
 def render_catalog(document: Mapping[str, Any]) -> str:
@@ -220,18 +286,23 @@ def register_cli(formats: argparse._SubParsersAction) -> None:
 
 
 def cmd_oscal_catalog(args: argparse.Namespace) -> int:
-    """Handle ``lgrc export oscal-catalog``. Returns the process exit code."""
-    graph_path = Path(args.graph)
-    if not graph_path.is_file():
-        print(f"FAILED: no compiled graph at {graph_path}. Run `lgrc build` first or pass --graph.", file=sys.stderr)
-        return 2
-    compiled, digest = load_compiled_graph(graph_path)
-    document = build_catalog(compiled, graph_digest=digest)
+    """Handle ``lgrc export oscal-catalog``. Returns the process exit code.
 
+    Every refusal prints ``FAILED: <reason>`` to standard error and returns 2. Nothing is written
+    unless the whole catalog was built.
+    """
+    graph_path = Path(args.graph)
     output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    # Write bytes, not text, so no platform newline translation applies.
-    output.write_bytes(render_catalog(document).encode("utf-8"))
+    try:
+        if not graph_path.is_file():
+            raise OscalExportError(f"no compiled graph at {graph_path}. Run `lgrc build` first or pass --graph.")
+        _check_output_path(output, graph_path)
+        compiled, digest = load_compiled_graph(graph_path)
+        document = build_catalog(compiled, graph_digest=digest)
+        _write_atomically(output, render_catalog(document).encode("utf-8"))
+    except (OscalExportError, OSError) as exc:
+        print(f"FAILED: {exc}", file=sys.stderr)
+        return 2
 
     counts = count_controls(document)
     sources = len(document["catalog"].get("back-matter", {}).get("resources", []))
@@ -243,13 +314,34 @@ def cmd_oscal_catalog(args: argparse.Namespace) -> int:
     return 0
 
 
+def _build_catalog(compiled: Mapping[str, Any], graph_digest: str | None) -> dict[str, Any]:
+    _check_graph(compiled)
+    reference_date = _reference_date(compiled)
+    digest = graph_digest or _serialized_digest(compiled)
+    builder = _CatalogBuilder(compiled)
+
+    catalog: dict[str, Any] = {"uuid": "", "metadata": _metadata(compiled, reference_date, digest)}
+    groups = builder.groups()
+    if groups:
+        catalog["groups"] = groups
+    resources = builder.resources()
+    if resources:
+        catalog["back-matter"] = {"resources": resources}
+
+    _check_ids(catalog)
+    fingerprint = _content_fingerprint(catalog)
+    catalog["metadata"]["version"] = f"{reference_date}+{fingerprint[:12]}"
+    catalog["uuid"] = str(uuid.uuid5(OPEN_LGRC_NAMESPACE, f"oscal-catalog:{fingerprint}"))
+    return {"catalog": catalog}
+
+
 class _CatalogBuilder:
-    """Builds the groups and back-matter of one catalog from one compiled graph."""
+    """Builds the groups and back-matter of one catalog from one checked compiled graph."""
 
     def __init__(self, compiled: Mapping[str, Any]) -> None:
-        self.sources: Mapping[str, Mapping[str, Any]] = compiled.get("sources") or {}
-        self.principles: Mapping[str, Mapping[str, Any]] = compiled.get("principles") or {}
-        self.conflicts: Mapping[str, Mapping[str, Any]] = compiled.get("conflicts") or {}
+        self.sources: Mapping[str, Mapping[str, Any]] = compiled["sources"]
+        self.principles: Mapping[str, Mapping[str, Any]] = compiled["principles"]
+        self.conflicts: Mapping[str, Mapping[str, Any]] = compiled["conflicts"]
 
     # Groups and controls --------------------------------------------------------------------
 
@@ -257,16 +349,16 @@ class _CatalogBuilder:
         by_domain: dict[str, list[str]] = {}
         for pid in sorted(self.principles):
             by_domain.setdefault(self.principles[pid]["domain"], []).append(pid)
-        # Canonical domain order from the specification; unknown domains (never valid) last, sorted.
-        order = [d for d in DOMAINS if d in by_domain] + sorted(d for d in by_domain if d not in DOMAINS)
+        # Canonical domain order from the specification.
         groups = [
             {
                 "id": oscal_token(domain),
                 "class": "domain",
-                "title": _line(DOMAIN_TITLES.get(domain, domain), f"title of domain {domain!r}"),
+                "title": DOMAIN_TITLES[domain],
                 "controls": [self.principle_control(pid) for pid in by_domain[domain]],
             }
-            for domain in order
+            for domain in DOMAINS
+            if domain in by_domain
         ]
         if self.conflicts:
             groups.append(
@@ -286,21 +378,21 @@ class _CatalogBuilder:
         status = principle.get("status", "active")
         oscal_status = OSCAL_CONTROL_STATUS.get(status)
         rule = principle["rule"]
-        risk = principle.get("risk_profile") or {}
-        lifecycle = principle.get("lifecycle") or {}
+        risk = principle["risk_profile"]
+        lifecycle = principle["lifecycle"]
         review = principle.get("review") or {}
 
         props = _native_props(pid, cid, oscal_status)
         props += _props(
-            ("principle-uuid", principle.get("uuid")),
+            ("principle-uuid", principle["uuid"]),
             ("domain", principle["domain"]),
-            ("version", principle.get("version")),
+            ("version", principle["version"]),
             ("status", status),
             ("maturity", principle.get("maturity", "community")),
-            ("consensus", principle.get("consensus")),
+            ("consensus", principle["consensus"]),
             ("deontic", rule["deontic"]),
-            ("severity", risk.get("severity")),
-            ("enforcement-priority", risk.get("enforcement_priority")),
+            ("severity", risk["severity"]),
+            ("enforcement-priority", risk["enforcement_priority"]),
             ("statutory-penalty-ceiling", risk.get("statutory_penalty_ceiling")),
         )
         props += [_prop("jurisdiction", code) for code in sorted(principle["applicability"]["jurisdictions"])]
@@ -308,9 +400,10 @@ class _CatalogBuilder:
             ("ai-assisted", _flag((principle.get("provenance") or {}).get("ai_assisted"))),
             ("review-method", review.get("method")),
             ("reviewed-at", review.get("reviewed_at")),
-            ("last-verified", lifecycle.get("last_verified")),
+            ("last-verified", lifecycle["last_verified"]),
             ("next-review-due", lifecycle.get("next_review_due")),
-            ("volatility", lifecycle.get("volatility")),
+            ("review-status", principle["_compiled"]["ttl_status"]),
+            ("volatility", lifecycle["volatility"]),
         )
 
         relationships = principle.get("relationships") or {}
@@ -323,15 +416,14 @@ class _CatalogBuilder:
                 others = ", ".join(sorted(p for p in in_tension if p != pid))
                 links.append({"href": f"#{oscal_token(conflict_id)}", "rel": "related", "text": _line(f"in conflict with {others}", conflict_id)})
 
-        parts = [_statement(cid, rule["summary"], rule.get("non_negotiables", []), item_class="non-negotiable")]
+        non_negotiables = [(text, "non-negotiable") for text in rule.get("non_negotiables", [])]
+        parts = [_statement(cid, rule["summary"], non_negotiables)]
         guidance = self.interpretations_part(cid, principle)
         if guidance:
             parts.append(guidance)
-        parts.append(
-            {"id": f"{cid}_applicability", "name": "applicability", "ns": LGRC_NS, "prose": _applicability_prose(principle["applicability"])}
-        )
+        parts.append({"id": f"{cid}_applicability", "name": "applicability", "ns": LGRC_NS, "prose": self.applicability_prose(principle)})
 
-        counsel = principle.get("counsel") or {}
+        counsel = principle["counsel"]
         children = [
             _counsel_control(item, layer, oscal_status)
             for layer in COUNSEL_LAYERS
@@ -360,7 +452,7 @@ class _CatalogBuilder:
                 "ns": LGRC_NS,
                 "class": appetite,
                 "title": f"{appetite.capitalize()} risk appetite",
-                "prose": _prose(interpretations[appetite]),
+                "prose": _prose(interpretations[appetite], f"{appetite} interpretation of {cid}"),
             }
             links = [self.citation_link(citation) for citation in grounding.get(appetite, [])]
             if links:
@@ -369,56 +461,132 @@ class _CatalogBuilder:
         if not readings:
             return None
         notes = ["How this rule reads under each Open LGRC risk appetite."]
-        flags = principle.get("_compiled") or {}
+        flags = principle["_compiled"]
         if flags.get("settled_interpretations_hydrated"):
             notes.append("Consensus on this rule is settled, so each reading repeats the rule summary.")
         if flags.get("pragmatic_capped_at_balanced"):
             notes.append("No pragmatic reading is defined, so a pragmatic risk appetite is held to the balanced reading.")
         return {"id": f"{cid}_gdn", "name": "guidance", "prose": " ".join(notes), "parts": readings}
 
+    def applicability_prose(self, principle: Mapping[str, Any]) -> str:
+        """How engine.evaluate decides whether the principle applies, as Markdown prose."""
+        app = principle["applicability"]
+        status = principle.get("status", "active")
+        lines = [
+            "How the Open LGRC engine decides whether this principle applies to a context. OSCAL tools cannot evaluate "
+            "these conditions; run `lgrc evaluate` against the graph that `graph-digest` identifies.",
+            "",
+        ]
+        if status != "active":
+            lines.append(f"The engine skips this principle while its status is `{status}`. Once it is active, it applies when all of these hold:")
+        else:
+            lines.append("It applies when all of these hold:")
+        lines.append("")
+
+        lines.append(f"- Jurisdictions: {', '.join(sorted(app['jurisdictions']))}.")
+        nexus = app.get("required_nexus", ["any"])
+        if "any" in nexus:
+            lines.append("- Nexus: a jurisdiction or nexus code of the context falls under these jurisdictions.")
+        else:
+            lines.append(
+                f"- Nexus: a nexus code of the kind {' or '.join(sorted(nexus))} falls under these jurisdictions. If none does, "
+                "but the context omits at least one of these nexus kinds and one of its jurisdictions or nexus codes falls "
+                "under these jurisdictions, the principle is undetermined (`unknown_nexus_principles`), not inapplicable."
+            )
+        scope = app.get("transfer_scope", "any")
+        if scope != "any":
+            line = (
+                f"- Transfer scope: {scope}. The context's data flows, or the organization overlay's when the context lists "
+                "none, include a flow from one of these jurisdictions to a different jurisdiction."
+            )
+            if scope == "restricted_destination":
+                line += " The engine does not check whether the destination is restricted."
+            lines.append(line)
+        if app.get("actor_roles"):
+            lines.append(f"- Actor roles, any of: {', '.join(sorted(app['actor_roles']))}.")
+        if app.get("ai_risk_tiers"):
+            lines.append(f"- AI risk tiers, any of: {', '.join(sorted(app['ai_risk_tiers']))}.")
+        if app.get("conditions"):
+            lines.append(f"- Triggers: {_condition_text(app['conditions'])}.")
+        groups = app.get("any_of_groups") or []
+        if groups:
+            alternatives = "; or ".join(f"({_condition_text(group)})" for group in sorted(groups, key=lambda g: json.dumps(g, sort_keys=True)))
+            lines.append(f"- Alternative triggers: if the triggers above do not hold, one of these groups suffices: {alternatives}.")
+        lines += self.in_effect_lines(principle)
+        thresholds = app.get("thresholds") or []
+        if thresholds:
+            rules = "; ".join(
+                f"{t['metric']} {THRESHOLD_SYMBOLS[t['op']]} {json.dumps(t['value'])}"
+                for t in sorted(thresholds, key=lambda t: (t["metric"], t["op"], t["value"]))
+            )
+            lines.append(
+                f"- Thresholds, all of: {rules}. If a metric the context supplies fails its threshold, the principle does not "
+                "apply; otherwise a metric the context does not supply leaves it undetermined (`unknown_threshold_principles`), "
+                "not inapplicable."
+            )
+
+        lines += [
+            "",
+            "A principle is undetermined only when every other condition holds. The engine then reports it with "
+            "`needs_more_information` instead of applying it or leaving it out.",
+        ]
+        if app.get("sectors"):
+            lines += ["", f"Sectors, for information only (the engine does not evaluate them): {', '.join(sorted(app['sectors']))}."]
+        return _prose("\n".join(lines), f"applicability of {principle['id']}")
+
+    def in_effect_lines(self, principle: Mapping[str, Any]) -> list[str]:
+        """The in-effect rule of engine._source_in_effect, with the dates that apply to this principle."""
+        grounded = principle["grounded_in"]
+        mandating = [entry for entry in grounded if entry["relation"] == "mandates"]
+        entries = sorted(mandating or grounded, key=lambda g: (g["source_id"], g["relation"], g.get("ref", "")))
+        which = "grounding with the relation `mandates`" if mandating else "of its groundings (none has the relation `mandates`)"
+        lines = [
+            f"- In effect: at least one {which} is in force on the evaluation date. A grounding is in force when its source's "
+            "status is `in_force` or `amended`, the date is on or after the source's effective date and not after its sunset "
+            "date, if any, and every provision the grounding cites is already effective:"
+        ]
+        for entry in entries:
+            source = self.source(entry["source_id"])
+            text = f"{entry['source_id']}: status {source['status']}, effective from {source['effective_from']}"
+            if source.get("sunset_date"):
+                text += f" until {source['sunset_date']}"
+            for anchor_id in entry.get("anchor_ids", []):
+                anchor = self.anchor(entry["source_id"], anchor_id)
+                text += f"; {anchor['ref']} from {anchor.get('effective_date') or source['effective_from']}"
+            lines.append("  - " + _line(text, f"in-effect dates of {principle['id']}"))
+        return lines
+
     def conflict_control(self, conflict_id: str) -> dict[str, Any]:
         conflict = self.conflicts[conflict_id]
         cid = oscal_token(conflict_id)
         in_tension = sorted(conflict["principles_in_tension"])
-        strategy = conflict.get("evaluation_strategy", "first_match")
-        lifecycle = conflict.get("lifecycle") or {}
+        lifecycle = conflict["lifecycle"]
         paths = _ordered_paths(conflict["resolution_paths"])
 
         props = _native_props(conflict_id, cid, "conditional")
         props += _props(
-            ("conflict-uuid", conflict.get("uuid")),
-            ("evaluation-strategy", strategy),
-            ("last-verified", lifecycle.get("last_verified")),
+            ("conflict-uuid", conflict["uuid"]),
+            ("evaluation-strategy", conflict.get("evaluation_strategy", "first_match")),
+            ("last-verified", lifecycle["last_verified"]),
             ("next-review-due", lifecycle.get("next_review_due")),
-            ("volatility", lifecycle.get("volatility")),
+            ("review-status", conflict["_compiled"]["ttl_status"]),
+            ("volatility", lifecycle["volatility"]),
         )
         links = [self.principle_link(pid, "related", "principle in tension") for pid in in_tension]
         links += self.grounding_links(conflict.get("grounded_in", []))
 
-        guard = f" and these triggers hold: {_condition_text(conflict['when_triggers'])}" if conflict.get("when_triggers") else ""
-        selection = "the first matching path is selected" if strategy == "first_match" else "every matching path is selected"
-        procedure = (
-            "Conflict-resolution rule, not a standalone control. It is active only when every principle in tension "
-            f"applies to the same context{guard}. Its resolution paths are tried in ascending priority against the "
-            "context's jurisdictions, AI risk tier and triggers, and against the most conservative of the risk appetites "
-            f"set for the domains of the principles in tension; {selection}. The required safeguards of a selected path become "
-            "required controls, and a path whose resolution mode is `conditional_hold_with_escalation` also requires "
-            "escalation. If no path matches, the decision must be escalated to a human."
-        )
+        items = [(rule, "escalation-rule") for rule in ESCALATION_RULES]
+        items.append((f"Escalation trigger, as the record words it: {_line(conflict['escalation_trigger'], conflict_id)}", "escalation-trigger"))
         precedence = "\n".join(f"{n}. {_line(step, conflict_id)}" for n, step in enumerate(conflict["precedence_logic"], 1))
         parts = [
-            {"id": f"{cid}_ovw", "name": "overview", "prose": _prose(conflict["tension"])},
-            _statement(
-                cid,
-                procedure,
-                [f"Escalate to a human decision-maker when: {_line(conflict['escalation_trigger'], conflict_id)}"],
-                item_class="escalation-trigger",
-            ),
+            {"id": f"{cid}_ovw", "name": "overview", "prose": _prose(conflict["tension"], f"tension of {conflict_id}")},
+            _statement(cid, _conflict_procedure(conflict), items),
             {"id": f"{cid}_gdn", "name": "guidance", "prose": f"Precedence logic, in order:\n\n{precedence}"},
         ]
-        parts += [self.path_part(cid, path) for path in paths]
+        parts += [self.path_part(cid, path, priority) for priority, path in paths]
 
-        children = [_safeguard_control(safeguard, path_ids) for safeguard, path_ids in _collect_safeguards(conflict_id, paths)]
+        safeguards = _collect_safeguards(conflict_id, [path for _, path in paths])
+        children = [_safeguard_control(safeguard, path_ids) for safeguard, path_ids in safeguards]
         control: dict[str, Any] = {"id": cid, "class": "conflict", "title": _line(f"Conflict between {_join_with_and(in_tension)}", conflict_id)}
         control["props"] = props
         if links:  # OSCAL arrays may not be empty
@@ -428,9 +596,9 @@ class _CatalogBuilder:
             control["controls"] = children
         return control
 
-    def path_part(self, cid: str, path: Mapping[str, Any]) -> dict[str, Any]:
+    def path_part(self, cid: str, path: Mapping[str, Any], priority: int) -> dict[str, Any]:
         base = f"{cid}_path.{path['path_id']}"
-        props = _props(("priority", path.get("priority")), ("resolution-mode", path["resolution_mode"]))
+        props = _props(("priority", priority), ("resolution-mode", path["resolution_mode"]))
         appetites = path.get("risk_appetite_match", APPETITES)
         props += [_prop("risk-appetite", appetite) for appetite in APPETITES if appetite in appetites]
         props += [_prop("jurisdiction", code) for code in sorted(path.get("applies_to_jurisdictions", ["GLOBAL"]))]
@@ -440,14 +608,16 @@ class _CatalogBuilder:
             ("decision-record-template", path.get("decision_record_template")),
         )
 
-        prose = _prose(path["condition"])
+        prose = _prose(path["condition"], f"condition of {base}")
         if path.get("when_triggers"):
             prose += f"\n\nTrigger guard: {_condition_text(path['when_triggers'])}."
-        sections = [{"id": f"{base}.approach", "name": "recommended-approach", "ns": LGRC_NS, "prose": _prose(path["recommended_approach"])}]
+        sections = [
+            {"id": f"{base}.approach", "name": "recommended-approach", "ns": LGRC_NS, "prose": _prose(path["recommended_approach"], base)},
+        ]
         if path.get("residual_risk"):
-            sections.append({"id": f"{base}.residual-risk", "name": "residual-risk", "ns": LGRC_NS, "prose": _prose(path["residual_risk"])})
+            sections.append({"id": f"{base}.residual-risk", "name": "residual-risk", "ns": LGRC_NS, "prose": _prose(path["residual_risk"], base)})
         if path.get("fallback_if_unmet"):
-            sections.append({"id": f"{base}.fallback", "name": "fallback-if-unmet", "ns": LGRC_NS, "prose": _prose(path["fallback_if_unmet"])})
+            sections.append({"id": f"{base}.fallback", "name": "fallback-if-unmet", "ns": LGRC_NS, "prose": _prose(path["fallback_if_unmet"], base)})
 
         links = [self.principle_link(pid, "related", "prevailing principle") for pid in sorted(path.get("prevailing_principles", []))]
         links += [
@@ -475,9 +645,19 @@ class _CatalogBuilder:
             raise OscalExportError(f"reference to a principle that is not in the graph: {pid!r}")
         return {"href": f"#{oscal_token(pid)}", "rel": rel, "text": text}
 
-    def source_link(self, source_id: str, text: str) -> dict[str, str]:
+    def source(self, source_id: str) -> Mapping[str, Any]:
         if source_id not in self.sources:
             raise OscalExportError(f"reference to a source that is not in the graph: {source_id!r}")
+        return self.sources[source_id]
+
+    def anchor(self, source_id: str, anchor_id: str) -> Mapping[str, Any]:
+        for anchor in self.source(source_id).get("anchors", []):
+            if anchor["anchor_id"] == anchor_id:
+                return anchor
+        raise OscalExportError(f"reference to a provision that source {source_id!r} does not track: {anchor_id!r}")
+
+    def source_link(self, source_id: str, text: str) -> dict[str, str]:
+        self.source(source_id)
         return {"href": f"#{resource_uuid(source_id)}", "rel": "reference", "text": _line(text, source_id)}
 
     def grounding_links(self, grounded_in: Iterable[Mapping[str, Any]]) -> list[dict[str, str]]:
@@ -487,19 +667,14 @@ class _CatalogBuilder:
 
     def citation_link(self, citation: str) -> dict[str, str]:
         """Link for a ``source_id#anchor_id`` citation of an interpretation."""
-        source_id, _, anchor_id = citation.partition("#")
-        return self.source_link(source_id, self.anchor_ref(source_id, anchor_id))
+        source_id, separator, anchor_id = citation.partition("#")
+        if not separator:
+            raise OscalExportError(f"interpretation citation {citation!r} is not of the form source_id#anchor_id")
+        return self.source_link(source_id, str(self.anchor(source_id, anchor_id)["ref"]))
 
     def grounding_ref(self, entry: Mapping[str, Any]) -> str:
-        if entry.get("ref"):
-            return str(entry["ref"])
-        return ", ".join(self.anchor_ref(entry["source_id"], aid) for aid in entry.get("anchor_ids", []))
-
-    def anchor_ref(self, source_id: str, anchor_id: str) -> str:
-        for anchor in self.sources.get(source_id, {}).get("anchors", []):
-            if anchor["anchor_id"] == anchor_id:
-                return str(anchor["ref"])
-        return anchor_id
+        refs = [str(self.anchor(entry["source_id"], anchor_id)["ref"]) for anchor_id in entry.get("anchor_ids", [])]
+        return str(entry["ref"]) if entry.get("ref") else ", ".join(refs)
 
     # Back matter -----------------------------------------------------------------------------------
 
@@ -508,48 +683,83 @@ class _CatalogBuilder:
 
     def resource(self, source_id: str) -> dict[str, Any]:
         source = self.sources[source_id]
-        verification = source.get("verification") or {}
-        props = []
-        oscal_type = OSCAL_RESOURCE_TYPES.get(source.get("type", ""))
-        if oscal_type:
-            props.append(_prop("type", oscal_type, ns=None))
+        verification = source["verification"]
+        compiled = source["_compiled"]
+        props = [_prop("type", OSCAL_RESOURCE_TYPES[source["type"]], ns=None)]
         props += _props(
             ("source-id", source_id),
-            ("source-type", source.get("type")),
-            ("authority-level", source.get("authority_level")),
-            ("jurisdiction", source.get("jurisdiction")),
-            ("status", source.get("status")),
-            ("issuer", source.get("issuer")),
-            ("effective-from", source.get("effective_from")),
+            ("source-type", source["type"]),
+            ("authority-level", source["authority_level"]),
+            ("jurisdiction", source["jurisdiction"]),
+            ("status", source["status"]),
+            ("issuer", source["issuer"]),
+            ("effective-from", source["effective_from"]),
             ("sunset-date", source.get("sunset_date")),
             ("superseded-by", source.get("superseded_by")),
         )
         props += [_prop("supersedes", other) for other in sorted(source.get("supersedes", []))]
         props += _props(
             ("canonical-uri-scheme", source.get("canonical_uri_scheme")),
-            ("verification-method", verification.get("method")),
-            ("verified-at", verification.get("verified_at")),
+            ("verification-method", verification["method"]),
+            ("verified-at", verification["verified_at"]),
+            ("drift-status", compiled["drift_status"]),
+            ("review-status", compiled["ttl_status"]),
+            ("unofficial-translation", _flag(compiled["has_unofficial_translation"])),
         )
-        resource: dict[str, Any] = {"uuid": resource_uuid(source_id), "title": _line(source.get("title") or source_id, source_id), "props": props}
-        if source.get("canonical_url"):
-            resource["rlinks"] = [{"href": source["canonical_url"]}]
+        resource: dict[str, Any] = {
+            "uuid": resource_uuid(source_id),
+            "title": _line(source["title"], source_id),
+            "props": props,
+            "rlinks": [{"href": _uri(source["canonical_url"], f"canonical_url of {source_id}")}],
+        }
         remarks = _source_remarks(source)
         if remarks:
             resource["remarks"] = remarks
         return resource
 
 
+def _conflict_procedure(conflict: Mapping[str, Any]) -> str:
+    """Statement prose of a conflict control: when engine.evaluate activates the conflict and how it resolves it."""
+    guard = conflict.get("when_triggers")
+    when = f" and these triggers hold: {_condition_text(guard)}" if guard else ""
+    potential_if = "the triggers hold and " if guard else ""
+    strategy = conflict.get("evaluation_strategy", "first_match")
+    selection = "the first matching path is selected" if strategy == "first_match" else "every matching path is selected"
+    return (
+        "Conflict-resolution rule, not a standalone control. The Open LGRC engine treats it as active for a context only "
+        f"when every principle in tension applies to that context{when}. If {potential_if}every principle in tension either "
+        "applies or is undetermined for a missing metric or nexus, with at least one undetermined, the engine lists the rule "
+        "in `potential_conflicts` instead of resolving it.\n\n"
+        "For an active rule, the effective risk appetite is the most conservative of the appetites in effect for the domains "
+        "of the principles in tension. A domain's appetite is the more conservative of the one the context states and the one "
+        "the organization overlay declares, and conservative when neither states one. The resolution paths are tried in "
+        "ascending order of their `priority` property. A path matches when its jurisdictions cover a jurisdiction or nexus "
+        "code of the context, its risk appetites include the effective appetite, its AI risk tiers, if any are listed, "
+        f"include the context's tier, and its trigger guard, if any, holds; {selection}. The required safeguards of each "
+        "selected path become required controls.\n\n"
+        "A person must decide in each of the cases below. The engine sets `escalation_required` in the first three; the "
+        "last is the escalation trigger as the record words it, which the engine does not evaluate."
+    )
+
+
 def _counsel_control(item: Mapping[str, Any], layer: str, oscal_status: str | None) -> dict[str, Any]:
     original = item["control_id"]
     cid = oscal_token(original)
     props = _native_props(original, cid, oscal_status)
-    props += _props(("layer", layer), ("waivable", _flag(item.get("waivable", True))), ("effort", item.get("effort")))
+    props += _props(("layer", layer), ("waivable", _flag(item["waivable"])), ("effort", item.get("effort")))
     props += [_prop("role", role) for role in sorted(item.get("roles", []))]
 
     parts = [_statement(cid, item["control"])]
     tiers = item.get("tiers") or {}
     tier_parts = [
-        {"id": f"{cid}_gdn.{tier}", "name": "tier", "ns": LGRC_NS, "class": tier, "title": TIER_TITLES[tier], "prose": _prose(tiers[tier])}
+        {
+            "id": f"{cid}_gdn.{tier}",
+            "name": "tier",
+            "ns": LGRC_NS,
+            "class": tier,
+            "title": TIER_TITLES[tier],
+            "prose": _prose(tiers[tier], f"{tier} tier of {original}"),
+        }
         for tier in ORGANIZATION_TIERS
         if tier in tiers
     ]
@@ -594,21 +804,23 @@ def _collect_safeguards(conflict_id: str, paths: list[Mapping[str, Any]]) -> lis
     return list(found.values())
 
 
-def _ordered_paths(paths: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-    """Resolution paths in the order the engine tries them: ascending priority, then position."""
+def _ordered_paths(paths: list[Mapping[str, Any]]) -> list[tuple[int, Mapping[str, Any]]]:
+    """Resolution paths in the order the engine tries them, each with the priority the engine uses.
+
+    As in engine.evaluate, a path without a ``priority`` ranks as 1000 plus its zero-based position,
+    and ties keep the order of the record.
+    """
     ranked = sorted(enumerate(paths), key=lambda item: (item[1].get("priority", 1000 + item[0]), item[0]))
-    return [path for _, path in ranked]
+    return [(path.get("priority", 1000 + index), path) for index, path in ranked]
 
 
-def _statement(cid: str, prose: str, items: Iterable[str] = (), item_class: str | None = None) -> dict[str, Any]:
-    part: dict[str, Any] = {"id": f"{cid}_smt", "name": "statement", "prose": _prose(prose)}
-    sub_parts = []
-    for number, text in enumerate(items, 1):
-        item: dict[str, Any] = {"id": f"{cid}_smt.{number}", "name": "item"}
-        if item_class:
-            item["class"] = item_class
-        item["prose"] = _prose(text)
-        sub_parts.append(item)
+def _statement(cid: str, prose: str, items: Iterable[tuple[str, str]] = ()) -> dict[str, Any]:
+    """A ``statement`` part; ``items`` are ``(text, class)`` pairs that become its ``item`` parts."""
+    part: dict[str, Any] = {"id": f"{cid}_smt", "name": "statement", "prose": _prose(prose, f"statement of {cid}")}
+    sub_parts = [
+        {"id": f"{cid}_smt.{number}", "name": "item", "class": item_class, "prose": _prose(text, f"statement item {number} of {cid}")}
+        for number, (text, item_class) in enumerate(items, 1)
+    ]
     if sub_parts:
         part["parts"] = sub_parts
     return part
@@ -630,35 +842,6 @@ def _evidence_part(cid: str, evidence: Iterable[str]) -> dict[str, Any]:
     }
 
 
-def _applicability_prose(applicability: Mapping[str, Any]) -> str:
-    lines = ["When this principle applies (the Open LGRC engine evaluates this; OSCAL has no equivalent):", ""]
-    lines.append(f"- Jurisdictions: {', '.join(sorted(applicability['jurisdictions']))}")
-    nexus = sorted(applicability.get("required_nexus", ["any"]))
-    lines.append("- Required nexus: any" if "any" in nexus else f"- Required nexus (any of): {', '.join(nexus)}")
-    if applicability.get("transfer_scope", "any") != "any":
-        lines.append(f"- Transfer scope: {applicability['transfer_scope']}")
-    if applicability.get("actor_roles"):
-        lines.append(f"- Actor roles (any of): {', '.join(sorted(applicability['actor_roles']))}")
-    if applicability.get("ai_risk_tiers"):
-        lines.append(f"- AI risk tiers (any of): {', '.join(sorted(applicability['ai_risk_tiers']))}")
-    if applicability.get("sectors"):
-        lines.append(f"- Sectors: {', '.join(sorted(applicability['sectors']))}")
-    if applicability.get("conditions"):
-        lines.append(f"- Triggers: {_condition_text(applicability['conditions'])}")
-    groups = applicability.get("any_of_groups") or []
-    if groups:
-        alternatives = "; or ".join(f"({_condition_text(group)})" for group in sorted(groups, key=lambda g: json.dumps(g, sort_keys=True)))
-        lines.append(f"- Alternative triggers, any one group suffices when the triggers above do not hold: {alternatives}")
-    thresholds = applicability.get("thresholds") or []
-    if thresholds:
-        rules = "; ".join(
-            f"{t['metric']} {THRESHOLD_SYMBOLS.get(t['op'], t['op'])} {json.dumps(t['value'])}"
-            for t in sorted(thresholds, key=lambda t: (t["metric"], t["op"], t["value"]))
-        )
-        lines.append(f"- Thresholds, all must hold (a missing metric leaves the principle undetermined): {rules}")
-    return "\n".join(lines)
-
-
 def _condition_text(block: Mapping[str, Any]) -> str:
     clauses = [
         f"{label} {', '.join(sorted(block[key]))}"
@@ -670,29 +853,34 @@ def _condition_text(block: Mapping[str, Any]) -> str:
 
 def _source_remarks(source: Mapping[str, Any]) -> str:
     sections = []
-    languages = sorted(source.get("languages") or [], key=lambda lang: (not lang.get("is_authoritative"), lang["code"], lang["url"]))
+    languages = sorted(source.get("languages") or [], key=lambda lang: (not lang["is_authoritative"], lang["code"], lang["url"]))
     if languages:
         lines = ["Language versions:"]
         for lang in languages:
-            standing = "authoritative" if lang.get("is_authoritative") else "unofficial translation, not legally binding"
-            lines.append(f"- {lang['code']}, {standing}: {lang['url']}")
+            standing = "authoritative" if lang["is_authoritative"] else "unofficial translation, not legally binding"
+            lines.append(f"- {_line(lang['code'], 'language code')}, {standing}: {_line(lang['url'], 'language URL')}")
             if lang.get("note"):
                 lines.append(f"  {_line(lang['note'], 'language note')}")
         sections.append("\n".join(lines))
     phased = sorted(source.get("phased_dates") or [], key=lambda p: (p["date"], p["milestone"]))
     if phased:
-        sections.append("\n".join(["Phased application dates:"] + [f"- {p['date']}: {_line(p['milestone'], 'milestone')}" for p in phased]))
+        lines = ["Phased application dates, for information only (the engine does not evaluate them):"]
+        lines += [f"- {p['date']}: {_line(p['milestone'], 'milestone')}" for p in phased]
+        sections.append("\n".join(lines))
     anchors = source.get("anchors") or []
     if anchors:
         lines = ["Provisions tracked by Open LGRC:"]
-        lines += [f"- {_line(a['ref'], 'anchor ref')} (`{a['anchor_id']}`): {_line(a['summary'], 'anchor summary')}" for a in anchors]
+        for anchor in anchors:
+            effective = f", effective from {anchor['effective_date']}" if anchor.get("effective_date") else ""
+            ref, anchor_id = _line(anchor["ref"], "anchor ref"), _line(anchor["anchor_id"], "anchor id")
+            lines.append(f"- {ref} (`{anchor_id}`){effective}: {_line(anchor['summary'], 'anchor summary')}")
         sections.append("\n".join(lines))
     return "\n\n".join(sections)
 
 
 def _metadata(compiled: Mapping[str, Any], reference_date: str, digest: str) -> dict[str, Any]:
     props = _props(
-        ("open-lgrc-schema-version", compiled.get("schema_version")),
+        ("open-lgrc-schema-version", compiled["schema_version"]),
         ("reference-date", reference_date),
         ("graph-digest", digest),
         ("generator", f"open-lgrc {__version__}"),
@@ -701,7 +889,8 @@ def _metadata(compiled: Mapping[str, Any], reference_date: str, digest: str) -> 
         "title": CATALOG_TITLE,
         # The graph's reference date, never the wall clock, so the output is reproducible.
         "last-modified": f"{reference_date}T00:00:00Z",
-        "version": reference_date,
+        # Filled in by _build_catalog from the content: <reference date>+<content fingerprint>.
+        "version": "",
         "oscal-version": OSCAL_VERSION,
         "props": props,
         "remarks": CATALOG_REMARKS,
@@ -735,16 +924,43 @@ def _flag(value: Any) -> str | None:
     return None if value is None else ("true" if value else "false")
 
 
+def _text(value: Any, what: str) -> str:
+    text = str(value)
+    if _SURROGATE_RE.search(text):
+        raise OscalExportError(f"{what} contains a lone surrogate code point, which cannot be written as UTF-8")
+    return text
+
+
 def _line(value: Any, what: str) -> str:
-    """Collapse whitespace so the value fits a single-line OSCAL field (markup-line or string)."""
-    text = " ".join(str(value).split())
+    """Collapse white space so the value fits a single-line OSCAL field (string or markup-line).
+
+    The result starts and ends with a character that is not white space in ECMA-262 or in Python,
+    which is what the StringDatatype pattern ``^\\S(.*\\S)?$`` of the OSCAL schema requires.
+    """
+    text = _WHITESPACE_RE.sub(" ", _text(value, what)).strip(" ")
     if not text:
         raise OscalExportError(f"{what} is empty")
     return text
 
 
-def _prose(value: Any) -> str:
-    return str(value).strip()
+def _prose(value: Any, what: str) -> str:
+    """Prose keeps its text; only white space at either end is removed."""
+    text = _EDGE_WHITESPACE_RE.sub("", _text(value, what))
+    if not text:
+        raise OscalExportError(f"{what} is empty")
+    return text
+
+
+def _uri(url: str, what: str) -> str:
+    """Return ``url`` as an RFC 3986 URI, percent-encoding (as UTF-8) the characters a URI cannot contain.
+
+    Refuses a value that is still not an absolute URI afterwards, for example one with a malformed
+    percent-encoding or two fragment markers.
+    """
+    encoded = quote(_text(url, what), safe=_URI_SAFE)
+    if not _URI_RE.fullmatch(encoded):
+        raise OscalExportError(f"{what} is not a valid URI, even with percent-encoding (RFC 3986): {url!r}")
+    return encoded
 
 
 def _join_with_and(items: list[str]) -> str:
@@ -756,41 +972,84 @@ def _reference_date(compiled: Mapping[str, Any]) -> str:
     try:
         if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
             raise ValueError(value)
-        return dt.date.fromisoformat(value).isoformat()
+        date = dt.date.fromisoformat(value)
     except ValueError:
         raise OscalExportError(
             f"the compiled graph has no valid reference_date (found {value!r}); rebuild it with `lgrc build --reference-date YYYY-MM-DD`"
         ) from None
+    if not 1900 <= date.year <= 2999:
+        # OSCAL's date-time pattern accepts the years 1900 to 2999 only, and last-modified is one.
+        raise OscalExportError(f"the reference_date {value!r} is outside the years 1900 to 2999 that OSCAL timestamps allow")
+    return date.isoformat()
 
 
 def _serialized_digest(compiled: Mapping[str, Any]) -> str:
     # Imported here because the CLI module imports this package while it builds its parser.
     from ..cli import render_graph
 
-    return f"sha256:{hashlib.sha256(render_graph(dict(compiled)).encode('utf-8')).hexdigest()}"
+    try:
+        serialized = render_graph(dict(compiled)).encode("utf-8")
+    except UnicodeEncodeError:
+        raise OscalExportError("the graph contains a lone surrogate code point, which cannot be written as UTF-8") from None
+    return f"sha256:{hashlib.sha256(serialized).hexdigest()}"
 
 
-def _content_uuid(catalog: Mapping[str, Any]) -> str:
-    """UUIDv5 of the catalog's content, so the catalog UUID changes exactly when the content does."""
+def _content_fingerprint(catalog: Mapping[str, Any]) -> str:
+    """SHA-256 of the catalog's content, leaving out the two fields derived from it (uuid and version)."""
     body = {key: value for key, value in catalog.items() if key != "uuid"}
+    body["metadata"] = {key: value for key, value in catalog["metadata"].items() if key != "version"}
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return str(uuid.uuid5(OPEN_LGRC_NAMESPACE, "oscal-catalog:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _check_unique_ids(catalog: Mapping[str, Any]) -> None:
-    """Refuse output in which two groups, controls or parts share an id (OSCAL requires uniqueness)."""
+def _check_ids(catalog: Mapping[str, Any]) -> None:
+    """Refuse ids and classes that are not OSCAL tokens, and ids that appear twice (OSCAL requires uniqueness)."""
     seen: set[str] = set()
     duplicates: set[str] = set()
+    invalid: set[str] = set()
     stack: list[Mapping[str, Any]] = [catalog]
     while stack:
         node = stack.pop()
         for key in ("groups", "controls", "parts"):
             for child in node.get(key, []):
+                invalid.update(child[attr] for attr in ("id", "class") if attr in child and not _TOKEN_RE.fullmatch(child[attr]))
                 if "id" in child:
                     (duplicates if child["id"] in seen else seen).add(child["id"])
                 stack.append(child)
+    if invalid:
+        raise OscalExportError(f"these identifiers or classes are not valid OSCAL tokens: {sorted(invalid)}")
     if duplicates:
         raise OscalExportError(f"these identifiers would appear more than once in the OSCAL catalog: {sorted(duplicates)}")
+
+
+def _check_output_path(output: Path, graph_path: Path) -> None:
+    if output.is_dir():
+        raise OscalExportError(f"--output {output} is a directory; give the path of the catalog file")
+    # realpath catches a path that only reaches the graph through a directory that does not exist
+    # yet (missing/../graph.json); samefile catches hard links and case-insensitive file systems.
+    if os.path.realpath(output) == os.path.realpath(graph_path) or (output.exists() and os.path.samefile(output, graph_path)):
+        raise OscalExportError(f"--output {output} is the compiled graph itself; writing there would replace the graph")
+
+
+def _write_atomically(output: Path, data: bytes) -> None:
+    """Write ``data`` to ``output`` through a temporary file in the same directory.
+
+    The temporary file is renamed over ``output``, so no reader sees a partial catalog and a symlink
+    at ``output`` is replaced, not followed. Bytes are written, not text, so no platform newline
+    translation applies. Only the temporary file's name is random; the content never is.
+    """
+    temporary = output.parent / f".{output.name}.{secrets.token_hex(8)}.tmp"
+    try:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with open(temporary, "xb") as handle:
+            handle.write(data)
+        os.replace(temporary, output)
+    except BaseException as exc:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+        if isinstance(exc, OSError):
+            raise OscalExportError(f"could not write {output}: {exc.strerror or exc}") from exc
+        raise
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -800,3 +1059,312 @@ def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
             raise DuplicateKeyError(f"duplicate JSON key {key!r}")
         out[key] = value
     return out
+
+
+def _reject_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not a JSON number")
+
+
+# Input checks ----------------------------------------------------------------------------------
+#
+# The shape of a compiled Open LGRC 0.1 graph, restricted to what the export reads. Every
+# constraint is also one of the 0.1 content schemas (schemas/*.schema.json), or covers a field
+# that `lgrc build` always adds (uuid, schema_version, _compiled); tests/test_export_oscal.py
+# checks this against the schemas. The one addition is that a threshold value must be finite:
+# JSON has no NaN, but `lgrc build` writes one when a YAML file gives `.nan`.
+
+_TEXT: dict[str, Any] = {"type": "string", "minLength": 1}
+_FLAG: dict[str, Any] = {"type": "boolean"}
+_DATE: dict[str, Any] = {"type": "string", "format": "date"}
+_NULLABLE_DATE: dict[str, Any] = {"type": ["string", "null"], "format": "date"}
+
+
+def _enum(values: Iterable[str]) -> dict[str, Any]:
+    return {"type": "string", "enum": list(values)}
+
+
+def _list(items: Mapping[str, Any], min_items: int = 0) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "array", "items": items}
+    if min_items:
+        schema["minItems"] = min_items
+    return schema
+
+
+def _record(required: Iterable[str] = (), **properties: Mapping[str, Any]) -> dict[str, Any]:
+    return {"type": "object", "required": list(required), "properties": properties}
+
+
+_CONDITIONS = _record(all_of=_list(_TEXT, 1), any_of=_list(_TEXT, 1), none_of=_list(_TEXT, 1))
+_LIFECYCLE = _record(("volatility", "last_verified"), volatility=_TEXT, last_verified=_DATE, next_review_due=_DATE)
+_TTL_STATUS = _enum(("fresh", "overdue"))
+
+_COUNSEL_CONTROL = _record(
+    ("control_id", "control", "waivable", "evidence"),
+    control_id=_TEXT,
+    control=_TEXT,
+    waivable=_FLAG,
+    evidence=_list(_TEXT, 1),
+    roles=_list(_TEXT, 1),
+    effort=_TEXT,
+    tiers=_record(**{tier: _TEXT for tier in ORGANIZATION_TIERS}),
+)
+
+_PRINCIPLE = _record(
+    (
+        "id",
+        "schema_version",
+        "uuid",
+        "domain",
+        "title",
+        "version",
+        "consensus",
+        "applicability",
+        "rule",
+        "grounded_in",
+        "counsel",
+        "risk_profile",
+        "lifecycle",
+        "_compiled",
+    ),
+    id=_TEXT,
+    schema_version={"const": SCHEMA_VERSION},
+    uuid=_TEXT,
+    domain=_enum(DOMAINS),
+    title=_TEXT,
+    version=_TEXT,
+    status=_enum(("draft", "active", "deprecated")),
+    maturity=_TEXT,
+    consensus=_TEXT,
+    applicability=_record(
+        ("jurisdictions", "conditions"),
+        jurisdictions=_list(_TEXT, 1),
+        required_nexus=_list(_enum(("any", *NEXUS_KINDS)), 1),
+        transfer_scope=_enum(("any", "cross_border_outbound", "restricted_destination")),
+        actor_roles=_list(_TEXT, 1),
+        conditions=_CONDITIONS,
+        any_of_groups=_list(_CONDITIONS, 1),
+        thresholds=_list(
+            _record(("metric", "op", "value"), metric=_TEXT, op=_enum(THRESHOLD_SYMBOLS), value={"type": "number", "format": "finite"}), 1
+        ),
+        sectors=_list(_TEXT, 1),
+        ai_risk_tiers=_list(_enum(AI_RISK_TIERS), 1),
+    ),
+    rule=_record(
+        ("deontic", "summary"),
+        deontic=_TEXT,
+        summary=_TEXT,
+        non_negotiables=_list(_TEXT, 1),
+        interpretations=_record(**{appetite: _TEXT for appetite in APPETITES}),
+        interpretations_grounding=_record(**{appetite: _list(_TEXT, 1) for appetite in APPETITES}),
+    ),
+    grounded_in=_list(
+        _record(
+            ("source_id", "relation"),
+            source_id=_TEXT,
+            anchor_ids=_list(_TEXT, 1),
+            ref=_TEXT,
+            relation=_enum(("mandates", "interprets", "implements", "recommends")),
+        ),
+        1,
+    ),
+    counsel=_record(**{layer: _list(_COUNSEL_CONTROL, 1) for layer in COUNSEL_LAYERS}),
+    relationships=_record(depends_on=_list(_TEXT, 1), enables=_list(_TEXT, 1)),
+    risk_profile=_record(("severity", "enforcement_priority"), severity=_TEXT, statutory_penalty_ceiling=_TEXT, enforcement_priority=_TEXT),
+    provenance=_record(ai_assisted=_FLAG),
+    lifecycle=_LIFECYCLE,
+    review=_record(("method", "reviewed_at"), method=_TEXT, reviewed_at=_DATE),
+    _compiled=_record(("ttl_status",), ttl_status=_TTL_STATUS, settled_interpretations_hydrated=_FLAG, pragmatic_capped_at_balanced=_FLAG),
+)
+
+_SAFEGUARD = _record(("safeguard_id", "safeguard", "evidence"), safeguard_id=_TEXT, safeguard=_TEXT, evidence=_list(_TEXT, 1))
+
+_RESOLUTION_PATH = _record(
+    ("path_id", "condition", "resolution_mode", "recommended_approach", "required_safeguards"),
+    path_id=_TEXT,
+    priority={"type": "integer", "minimum": 1, "maximum": 100},
+    condition=_TEXT,
+    when_triggers=_CONDITIONS,
+    ai_risk_tiers=_list(_enum(AI_RISK_TIERS), 1),
+    applies_to_jurisdictions=_list(_TEXT, 1),
+    risk_appetite_match=_list(_enum(APPETITES), 1),
+    resolution_mode=_enum(RESOLUTION_MODES),
+    requires_jurisdiction_ringfencing=_FLAG,
+    prevailing_principles=_list(_TEXT),
+    recommended_approach=_TEXT,
+    required_safeguards=_list(_SAFEGUARD, 1),
+    residual_risk=_TEXT,
+    decision_record_template=_TEXT,
+    fallback_if_unmet=_TEXT,
+)
+
+_CONFLICT = _record(
+    (
+        "id",
+        "schema_version",
+        "uuid",
+        "principles_in_tension",
+        "tension",
+        "precedence_logic",
+        "resolution_paths",
+        "escalation_trigger",
+        "lifecycle",
+        "_compiled",
+    ),
+    id=_TEXT,
+    schema_version={"const": SCHEMA_VERSION},
+    uuid=_TEXT,
+    principles_in_tension=_list(_TEXT, 2),
+    when_triggers=_CONDITIONS,
+    grounded_in=_list(
+        _record(
+            ("source_id", "anchor_ids", "relation"),
+            source_id=_TEXT,
+            anchor_ids=_list(_TEXT, 1),
+            ref=_TEXT,
+            relation=_enum(("mandates", "carveout", "interprets", "blocks")),
+        ),
+        1,
+    ),
+    tension=_TEXT,
+    precedence_logic=_list(_TEXT, 1),
+    evaluation_strategy=_enum(("first_match", "all_matching")),
+    resolution_paths=_list(_RESOLUTION_PATH, 1),
+    escalation_trigger=_TEXT,
+    lifecycle=_LIFECYCLE,
+    _compiled=_record(("ttl_status",), ttl_status=_TTL_STATUS),
+)
+
+_SOURCE = _record(
+    (
+        "id",
+        "schema_version",
+        "type",
+        "authority_level",
+        "issuer",
+        "jurisdiction",
+        "title",
+        "canonical_url",
+        "effective_from",
+        "status",
+        "verification",
+        "_compiled",
+    ),
+    id=_TEXT,
+    schema_version={"const": SCHEMA_VERSION},
+    type=_enum(OSCAL_RESOURCE_TYPES),
+    authority_level=_TEXT,
+    issuer=_TEXT,
+    jurisdiction=_TEXT,
+    title=_TEXT,
+    canonical_url=_TEXT,
+    canonical_uri_scheme=_TEXT,
+    languages=_list(_record(("code", "is_authoritative", "url"), code=_TEXT, is_authoritative=_FLAG, url=_TEXT, note=_TEXT), 1),
+    effective_from=_DATE,
+    sunset_date=_NULLABLE_DATE,
+    phased_dates=_list(_record(("date", "milestone"), date=_DATE, milestone=_TEXT), 1),
+    anchors=_list(_record(("anchor_id", "ref", "summary"), anchor_id=_TEXT, ref=_TEXT, summary=_TEXT, effective_date=_DATE), 1),
+    status=_enum(("proposed", "enacted", "in_force", "amended", "repealed", "superseded")),
+    supersedes=_list(_TEXT, 1),
+    superseded_by={"type": ["string", "null"], "minLength": 1},
+    verification=_record(("method", "verified_at"), verified_at=_DATE, method=_TEXT),
+    _compiled=_record(
+        ("drift_status", "ttl_status", "has_unofficial_translation"),
+        drift_status=_enum(("clean", "drift", "watch_error")),
+        ttl_status=_TTL_STATUS,
+        has_unofficial_translation=_FLAG,
+    ),
+)
+
+_GRAPH_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "required": ["sources", "principles", "conflicts"],
+    "properties": {
+        "sources": {"type": "object", "additionalProperties": _SOURCE},
+        "principles": {"type": "object", "minProperties": 1, "additionalProperties": _PRINCIPLE},
+        "conflicts": {"type": "object", "additionalProperties": _CONFLICT},
+    },
+}
+
+# Record ids, as the 0.1 schemas define them. Matched in full, so a trailing newline is refused.
+_ID_PATTERNS = {
+    "sources": re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+"),
+    "principles": re.compile(r"(priv|ai|ip|comm|corp|ets)\.[a-z0-9-]+"),
+    "conflicts": re.compile(r"conflict\.[a-z0-9-]+"),
+}
+
+_FORMATS = FormatChecker()
+
+
+@_FORMATS.checks("finite")
+def _is_finite(instance: object) -> bool:
+    return not isinstance(instance, float) or math.isfinite(instance)
+
+
+_GRAPH_VALIDATOR = Draft202012Validator(_GRAPH_SCHEMA, format_checker=_FORMATS)
+
+# The most problems one refusal lists.
+_MAX_PROBLEMS = 20
+
+_PLAIN_KEY_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_JSON_TYPES = ((bool, "boolean"), (int, "number"), (float, "number"), (str, "string"), (list, "array"), (dict, "object"), (type(None), "null"))
+
+
+def _check_graph(compiled: Any) -> None:
+    """Refuse anything that is not a compiled Open LGRC graph of the version this exporter maps."""
+    if not isinstance(compiled, dict):
+        raise OscalExportError(f"expected a compiled Open LGRC graph (a JSON object), found {_json_type(compiled)}")
+    if "schema_version" not in compiled:
+        raise OscalExportError("the input has no schema_version, so it is not a compiled Open LGRC graph. Run `lgrc build` to make one.")
+    version = compiled["schema_version"]
+    if version != SCHEMA_VERSION:
+        raise OscalExportError(
+            f"the graph's schema_version is {version!r}, but this exporter reads Open LGRC {SCHEMA_VERSION} graphs only. "
+            "Export it with the Open LGRC version that built it, or rebuild it with this one."
+        )
+    errors = sorted(_GRAPH_VALIDATOR.iter_errors(compiled), key=lambda e: ([str(p) for p in e.absolute_path], e.message))
+    problems = [_schema_problem(error) for error in errors] + _id_problems(compiled)
+    if problems:
+        listed = "".join(f"\n  - {problem}" for problem in problems[:_MAX_PROBLEMS])
+        if len(problems) > _MAX_PROBLEMS:
+            listed += f"\n  - and {len(problems) - _MAX_PROBLEMS} more"
+        raise OscalExportError(f"the input is not a valid compiled Open LGRC {SCHEMA_VERSION} graph:{listed}")
+
+
+def _id_problems(compiled: Mapping[str, Any]) -> list[str]:
+    """Record ids must follow the 0.1 id patterns and match the keys the graph files them under."""
+    problems = []
+    for section, pattern in _ID_PATTERNS.items():
+        records = compiled.get(section)
+        if not isinstance(records, dict):
+            continue  # reported by the schema check
+        for key, record in records.items():
+            if not pattern.fullmatch(key):
+                problems.append(f"{_where([section])}: {key!r} is not a valid {section[:-1]} id")
+            elif isinstance(record, dict) and record.get("id") != key:
+                problems.append(f"{_where([section, key, 'id'])}: {record.get('id')!r} does not match the key {key!r}")
+    return problems
+
+
+def _schema_problem(error: ValidationError) -> str:
+    where = _where(error.absolute_path)
+    if error.validator == "type":
+        expected = error.validator_value if isinstance(error.validator_value, str) else " or ".join(error.validator_value)
+        return f"{where}: expected {expected}, found {_json_type(error.instance)}"
+    message = error.message if len(error.message) <= 160 else error.message[:157] + "..."
+    return f"{where}: {message}"
+
+
+def _where(path: Iterable[Any]) -> str:
+    where = "graph"
+    for key in path:
+        if isinstance(key, int):
+            where += f"[{key}]"
+        elif _PLAIN_KEY_RE.fullmatch(key):
+            where += f".{key}"
+        else:
+            where += f"[{key!r}]"
+    return where
+
+
+def _json_type(value: Any) -> str:
+    return next((name for kind, name in _JSON_TYPES if isinstance(value, kind)), type(value).__name__)
