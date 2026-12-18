@@ -74,6 +74,8 @@ You may use AI tools. You stay accountable for what you submit:
 - Do not submit text the tool reproduced from third-party works.
 - Check every legal statement by hand against the authentic text before you set `verification.method` or `review.method` to anything other than `ai_assisted_draft`.
 
+AI agents that work in the repository read [AGENTS.md](AGENTS.md), which repeats these rules for them.
+
 ## Third-party material
 
 - Legislation, regulations and judgments can be cited and summarized. Link to the official text instead of copying it.
