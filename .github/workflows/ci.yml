@@ -60,6 +60,36 @@ jobs:
       - name: Lint licensing information
         run: reuse lint
 
+  dco:
+    name: Commits are signed off (DCO)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Every commit has a Signed-off-by line from its author
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          status=0
+          for sha in $(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA"); do
+            author_name="$(git show -s --format='%an' "$sha")"
+            author_email="$(git show -s --format='%ae' "$sha")"
+            if [ "$author_name" = "dependabot[bot]" ]; then
+              continue
+            fi
+            if ! git show -s --format='%(trailers:key=Signed-off-by,valueonly)' "$sha" | grep -qiF "<$author_email>"; then
+              echo "::error::Commit $sha has no Signed-off-by line for its author <$author_email>. Sign off with git commit -s (see CONTRIBUTING.md)."
+              status=1
+            fi
+          done
+          exit "$status"
+
   impact:
     name: Jurisdictions affected by this change
     if: github.event_name == 'pull_request'
