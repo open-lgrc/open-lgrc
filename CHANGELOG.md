@@ -14,6 +14,7 @@ All notable changes to the specification, the library and the reference implemen
 - The jurisdiction taxonomy gains `aliases` (`UK` → `GB`, `EL` → `GR`). Library records must use the ISO 3166 code; contexts may use an alias and get a notice.
 - Every control must state `waivable`; there is no default.
 - Golden evals can assert `expected_unknown_nexus_principles`.
+- `mcp-query.schema.json`: `request` lists each tool's own arguments, and other keys are rejected. `request.context` accepts `data_flows`, `domain_overrides`, `company_maturity_tier` and `risk_appetite`, as eval contexts do.
 
 ### Library
 
@@ -30,4 +31,14 @@ All notable changes to the specification, the library and the reference implemen
 - New guards: duplicate YAML keys, unexpected file extensions, unfinished `TODO` scaffolds, file names that do not match record ids, voluntary global standards used to ground a specific jurisdiction, non-hexadecimal git revisions, and runtime validation of overlay exceptions (statutory floor, version drift, expiry).
 - The engine fails closed where the design package failed open. It rejects contexts with unknown vocabulary, non-finite or out-of-range metrics and unknown jurisdiction codes; a context can no longer loosen the overlay's risk appetite; the appetite defaults to conservative; and a conflict evaluated under a conservative appetite always escalates.
 - The compiler rejects jurisdiction aliases and unknown blocs in library records, safeguards defined differently in two resolution paths, and control or safeguard ids that reuse a principle or conflict id.
-- CI on Python 3.10 to 3.13, a pull-request job listing affected jurisdictions, and a weekly review-freshness job.
+- `lgrc mcp`: a stdio MCP server with six read-only tools and an `lgrc://about` resource. It checks every argument itself, so an unknown or misspelled argument is refused with a suggestion instead of being dropped. Every answer and refusal carries the package version, the graph digest and the disclaimer.
+- `lgrc watch`: checks each source's watch feed for changes in the official text, using the `lgrc-canon-v1` canonical form. It refuses non-HTTPS and internal hosts, bounds every fetch by size and time, prints the length and an excerpt of the canonical text it hashed, and records `drift` or `watch_error` without moving the recorded hash; only `--accept` does that.
+- `lgrc export oscal-catalog`: writes the library as an OSCAL 1.2.3 catalog that validates against the official schema, with escalation rules stated as the engine applies them.
+- CI on Python 3.10 to 3.13, a REUSE license check, a pull-request job listing affected jurisdictions, and a weekly review-freshness job.
+
+### Project
+
+- Code and schemas are Apache-2.0; principles, conflicts, evals and the compiled graph are CC BY 4.0; source records, taxonomies and examples are CC0 1.0 ([ADR 6](docs/adr/0006-separate-licenses-for-code-and-content.md)). `REUSE.toml` gives the license of every file.
+- Governance adds participation in a personal capacity, conflict-of-interest disclosure, a ban on confidential information, appeals, and the rule that a `stable` record is reviewed by someone other than its author. CONTRIBUTING adds rules for AI assistance and third-party material.
+- New documents: [landscape and positioning](docs/landscape.md) and the [roadmap](ROADMAP.md).
+- The repository moved to the `open-lgrc` GitHub organization.
