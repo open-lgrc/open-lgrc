@@ -250,6 +250,12 @@ def build_parser() -> argparse.ArgumentParser:
     q.add_argument("--force", action="store_true")
     p_new.set_defaults(func=cmd_new)
 
+    # Extensions register their own sub-commands; optional dependencies are imported lazily inside them.
+    from . import export, mcp_server, watch
+
+    for extension in (mcp_server, watch, export):
+        extension.register_cli(sub)
+
     return parser
 
 

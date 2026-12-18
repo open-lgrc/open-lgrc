@@ -43,9 +43,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# MCP server for AI agents (`lgrc mcp`).
+mcp = ["mcp>=2.3,<3"]
+# Source-change watcher (`lgrc watch`): CSS selectors for section-level hashing.
+watch = ["beautifulsoup4>=4.12"]
 dev = [
     "pytest>=8.3",
     "ruff>=0.8",
+    "mcp>=2.3,<3",
+    "beautifulsoup4>=4.12",
+    # Unicode-aware regex so tests can validate exports against the official OSCAL JSON schema.
+    "regex>=2024.11.6",
 ]
 
 [project.scripts]
