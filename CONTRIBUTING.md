@@ -13,7 +13,7 @@ Read the [disclaimer](DISCLAIMER.md) and the [governance](GOVERNANCE.md) rules o
 ## Set up
 
 ```bash
-git clone https://github.com/royazr/open-lgrc.git
+git clone https://github.com/open-lgrc/open-lgrc.git
 cd open-lgrc
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"

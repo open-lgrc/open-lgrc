@@ -4,7 +4,7 @@ type: software
 title: "Open LGRC: an open schema, knowledge library and reference engine for legal, governance, risk and compliance obligations"
 authors:
   - name: "The Open LGRC contributors"
-repository-code: "https://github.com/royazr/open-lgrc"
+repository-code: "https://github.com/open-lgrc/open-lgrc"
 license: Apache-2.0
 version: 0.1.0
 keywords:

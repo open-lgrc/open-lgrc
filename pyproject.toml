@@ -60,10 +60,10 @@ dev = [
 lgrc = "open_lgrc.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/royazr/open-lgrc"
-Documentation = "https://github.com/royazr/open-lgrc/tree/main/docs"
-Issues = "https://github.com/royazr/open-lgrc/issues"
-Changelog = "https://github.com/royazr/open-lgrc/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/open-lgrc/open-lgrc"
+Documentation = "https://github.com/open-lgrc/open-lgrc/tree/main/docs"
+Issues = "https://github.com/open-lgrc/open-lgrc/issues"
+Changelog = "https://github.com/open-lgrc/open-lgrc/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/open_lgrc"]

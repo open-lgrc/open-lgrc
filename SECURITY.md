@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report security problems privately through GitHub: https://github.com/royazr/open-lgrc/security/advisories/new
+Please report security problems privately through GitHub: https://github.com/open-lgrc/open-lgrc/security/advisories/new
 
 Do not open a public issue for a vulnerability. You should receive an acknowledgement within 7 days. Once a fix is available, we will publish an advisory and credit you unless you prefer otherwise.
 

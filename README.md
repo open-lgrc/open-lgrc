@@ -21,7 +21,7 @@ Open LGRC writes legal obligations as versioned records that cite the official t
 Open LGRC needs Python 3.10 or later. It is not on PyPI yet, so install it from a clone:
 
 ```bash
-git clone https://github.com/royazr/open-lgrc.git
+git clone https://github.com/open-lgrc/open-lgrc.git
 cd open-lgrc
 python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
