@@ -260,7 +260,9 @@ def test_every_tool_result_carries_version_digest_and_disclaimer(tools):
         assert result["package_version"] == __version__
         assert result["graph_digest"] == digest
         assert result["graph_schema_version"] == SCHEMA_VERSION
-        assert result["disclaimer"] == "Informational only, not legal advice. Verify against the cited official texts."
+        assert (
+            result["disclaimer"] == "Informational only, not legal advice. Provided as is, without warranty. Verify against the cited official texts."
+        )
         assert result["content_license"] == "CC-BY-4.0"
         assert result["attribution"] == "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc"
 

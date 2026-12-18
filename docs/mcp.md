@@ -94,7 +94,7 @@ Each result is a JSON object, returned both as structured content and as JSON te
 | `graph_digest` | `sha256:` digest of the graph file the answer came from |
 | `graph_schema_version` | Specification version of the graph (`0.1`) |
 | `reference_date` | Date the graph was compiled for. Review statuses (`ttl_status`) are computed for this date |
-| `disclaimer` | `Informational only, not legal advice. Verify against the cited official texts.` |
+| `disclaimer` | `Informational only, not legal advice. Provided as is, without warranty. Verify against the cited official texts.` |
 | `content_license` | `CC-BY-4.0`, the license of the compiled graph the answer comes from (see [Licenses](#licenses)) |
 | `attribution` | `Open LGRC contributors, https://github.com/open-lgrc/open-lgrc`, the credit the license asks for |
 
@@ -107,7 +107,7 @@ When a call cannot be answered, the result is flagged as an error (`isError: tru
   "graph_digest": "sha256:…",
   "graph_schema_version": "0.1",
   "reference_date": "2026-12-18",
-  "disclaimer": "Informational only, not legal advice. Verify against the cited official texts.",
+  "disclaimer": "Informational only, not legal advice. Provided as is, without warranty. Verify against the cited official texts.",
   "content_license": "CC-BY-4.0",
   "attribution": "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc",
   "error": "invalid_argument",

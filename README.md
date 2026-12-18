@@ -2,7 +2,7 @@
 
 An open schema, a source-grounded library and a reference engine for legal, governance, risk and compliance (LGRC) obligations.
 
-> **Draft specification 0.1.** The seed library was drafted with AI assistance and has not yet had a qualified legal review. Open LGRC is not legal advice; read the [disclaimer](DISCLAIMER.md).
+> **Draft specification 0.1.** The seed library was drafted with AI assistance and has not yet had a qualified legal review. Open LGRC is not legal advice and is provided as is, without warranty; you use it at your own risk. Read the [disclaimer](DISCLAIMER.md).
 
 Open LGRC writes legal obligations as versioned records that cite the official text, carry the logic that decides when they apply, and can be tested. A person, a CI job and an AI agent that ask the same question get the same answer, with citations and the review status of every record behind it.
 

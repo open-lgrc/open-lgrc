@@ -50,7 +50,7 @@ from .jurisdictions import expand_jurisdictions, jurisdiction_matches, normalize
 
 logger = logging.getLogger(__name__)
 
-DISCLAIMER = "Informational only, not legal advice. Verify against the cited official texts."
+DISCLAIMER = "Informational only, not legal advice. Provided as is, without warranty. Verify against the cited official texts."
 # Every answer comes from the compiled graph, which is licensed CC BY 4.0 (see REUSE.toml and ADR 6).
 CONTENT_LICENSE = "CC-BY-4.0"
 ATTRIBUTION = "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc"
