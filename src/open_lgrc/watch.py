@@ -22,8 +22,10 @@ import codecs
 import copy
 import dataclasses
 import datetime as dt
+import functools
 import hashlib
 import http.client
+import io
 import ipaddress
 import json
 import os
@@ -54,7 +56,7 @@ from .constants import Layout
 from .io import DuplicateKeyError, load_yaml, load_yaml_text
 
 CANONICALIZATION = "lgrc-canon-v1"
-USER_AGENT = "open-lgrc-watch/0.1 (+https://github.com/royazr/open-lgrc)"
+USER_AGENT = "open-lgrc-watch/0.1 (+https://github.com/open-lgrc/open-lgrc)"
 MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 MAX_REDIRECTS = 5
 DEFAULT_TIMEOUT = 20.0
@@ -354,15 +356,71 @@ def _guarded_create_connection(address: tuple[str, int], *args: Any, **kwargs: A
     raise last_error
 
 
+class _DeadlineReader(io.RawIOBase):
+    """The raw stream under an HTTP response, with every read of the socket ending by ``deadline``.
+
+    Before each read, the socket timeout is set to the time left, and a read that would start after the
+    deadline fails at once. A server that sends a byte just before each timeout therefore cannot hold a
+    fetch past the deadline, however many socket reads a status line, a header, a chunk size line or the
+    body takes.
+    """
+
+    def __init__(self, raw: Any, sock: socket.socket, deadline: float) -> None:
+        super().__init__()
+        self._raw = raw
+        self._sock = sock
+        self._deadline = deadline
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int | None:
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("timed out")
+        self._sock.settimeout(remaining)
+        return self._raw.readinto(buffer)
+
+    def fileno(self) -> int:
+        return self._raw.fileno()
+
+    def close(self) -> None:
+        try:
+            if not self.closed:
+                self._raw.close()
+        finally:
+            super().close()
+
+
+class _DeadlineHTTPResponse(http.client.HTTPResponse):
+    """An HTTP response whose reads, from the status line to the end of the body, all end by ``deadline``."""
+
+    def __init__(self, sock: socket.socket, *args: Any, deadline: float, **kwargs: Any) -> None:
+        super().__init__(sock, *args, **kwargs)
+        # Nothing has been read yet, so the buffered reader can be rebuilt over the same raw socket stream.
+        # The raw stream keeps the socket open after urllib closes the connection's own reference to it.
+        self.fp = io.BufferedReader(_DeadlineReader(self.fp.detach(), sock, deadline))
+
+
 class _GuardedHTTPSConnection(http.client.HTTPSConnection):
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
+    def __init__(self, *args: Any, deadline: float | None = None, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._create_connection = _guarded_create_connection
+        if deadline is not None:
+            self.response_class = functools.partial(_DeadlineHTTPResponse, deadline=deadline)
+
+
+class _DeadlineRequest(urllib.request.Request):
+    """A request that carries the monotonic deadline of its fetch to the connection that sends it."""
+
+    def __init__(self, url: str, *, deadline: float, **kwargs: Any) -> None:
+        super().__init__(url, **kwargs)
+        self.deadline = deadline
 
 
 class _GuardedHTTPSHandler(urllib.request.HTTPSHandler):
     def https_open(self, req: urllib.request.Request) -> http.client.HTTPResponse:
-        return self.do_open(_GuardedHTTPSConnection, req, context=self._context)
+        return self.do_open(_GuardedHTTPSConnection, req, context=self._context, deadline=getattr(req, "deadline", None))
 
 
 def build_opener() -> urllib.request.OpenerDirector:
@@ -379,14 +437,17 @@ def build_opener() -> urllib.request.OpenerDirector:
 def _read_capped(response: Any, max_bytes: int, deadline: float, url: str, timeout: float) -> bytes:
     """Read the body in chunks, checking the size cap and the deadline after every read.
 
-    ``read1`` makes at most one ``recv`` per call, so a server that sends one byte at a time cannot
-    keep a single read waiting for a whole chunk: each read waits at most one socket timeout.
+    ``read1`` returns what has arrived instead of waiting for a whole chunk. With the default opener,
+    every read of the socket also ends by the deadline (:class:`_DeadlineReader`); the check after
+    each read covers responses from any other opener.
     """
     chunks: list[bytes] = []
     total = 0
     while True:
         try:
             chunk = response.read1(_CHUNK_SIZE)
+        except TimeoutError:
+            raise FetchError(f"timed out after {timeout:g}s while reading the response", url=url) from None
         except (OSError, ValueError, http.client.HTTPException) as exc:
             raise FetchError(f"reading the response failed: {exc}", url=url) from None
         if not chunk:
@@ -415,10 +476,11 @@ def https_fetch(
 
     Redirects are followed by hand, at most ``max_redirects`` times, and only to https URLs within
     the registrable domain of ``url``. Only HTTP 200 is accepted. The body is read in chunks and
-    the fetch fails as soon as it exceeds ``max_bytes``. ``timeout`` is checked before every request
-    and after every read of the body; see docs/spec/watch-canonicalization.md, section 3.5, for what
-    it does not bound. A URL with non-ASCII characters is sent in its :func:`ascii_url` form.
-    Every failure is raised as :class:`FetchError`.
+    the fetch fails as soon as it exceeds ``max_bytes``. ``timeout`` sets a deadline for the whole
+    fetch: it is checked before every request, and with the default opener every read of a
+    response, headers and body, ends by it. See docs/spec/watch-canonicalization.md, section 3.5,
+    for what it does not bound. A URL with non-ASCII characters is sent in its :func:`ascii_url`
+    form. Every failure is raised as :class:`FetchError`.
     """
     try:
         current = ascii_url(url)
@@ -431,7 +493,8 @@ def https_fetch(
         if remaining <= 0:
             raise FetchError(f"timed out after {timeout:g}s", url=current)
         headers = {"User-Agent": USER_AGENT, "Accept": accept, "Accept-Encoding": "identity"}
-        request = urllib.request.Request(current, headers=headers, method="GET")  # noqa: S310 - https only, checked by validate_url
+        # https only: ascii_url and check_redirect apply validate_url to every URL requested.
+        request = _DeadlineRequest(current, headers=headers, method="GET", deadline=deadline)
         try:
             response = opener.open(request, timeout=remaining)
         except urllib.error.HTTPError as exc:
@@ -699,8 +762,31 @@ def _refuse_dtd(*_args: Any) -> None:
     raise CanonicalizationError("XML with a DOCTYPE or entity declaration is refused")
 
 
+_XML_DECLARED_ENCODING_RE = re.compile(rb"""\A(?:\xef\xbb\xbf)?<\?xml\s[^>]*?\bencoding\s*=\s*(["'])([^"'>]{0,100})\1""")
+
+
+def _unreadable_xml(body: bytes, exc: Exception) -> str:
+    """Say why expat could not decode ``body``.
+
+    expat reads UTF-8, UTF-16, ISO-8859-1 and US-ASCII itself. pyexpat reads any other encoding
+    named in the XML declaration through Python's codec registry, one byte per character: an unknown
+    name or a binary transform such as base64 raises LookupError, a multi-byte codec ValueError, and
+    a codec that cannot decode (idna, undefined) UnicodeError.
+    """
+    match = _XML_DECLARED_ENCODING_RE.match(body)
+    if match is None:
+        return f"the XML cannot be read: {exc}"
+    label = ascii(match.group(2).decode("latin-1"))
+    if isinstance(exc, LookupError):
+        return f"the XML declaration names the encoding {label}, which is not a known text encoding"
+    return f"the XML declaration names the encoding {label}, which cannot be read: {exc}"
+
+
 def _parse_xml(body: bytes) -> ElementTree.Element:
-    """Parse XML with expat, refusing any DOCTYPE, so entity expansion and external entities cannot occur."""
+    """Parse XML with expat, refusing any DOCTYPE, so entity expansion and external entities cannot occur.
+
+    The body comes from the server, so every failure to parse it is a :class:`CanonicalizationError`.
+    """
     builder = ElementTree.TreeBuilder()
 
     def qualified(name: str) -> str:
@@ -720,6 +806,8 @@ def _parse_xml(body: bytes) -> ElementTree.Element:
         parser.Parse(body, True)
     except expat.ExpatError as exc:
         raise CanonicalizationError(f"invalid XML: {exc}") from None
+    except (LookupError, ValueError) as exc:  # ValueError includes UnicodeError
+        raise CanonicalizationError(_unreadable_xml(body, exc)) from None
     return builder.close()
 
 
@@ -1260,13 +1348,78 @@ def _today() -> dt.date:
     return dt.date.today()
 
 
+# Output. Text lines carry remote text (excerpts, HTTP reason phrases, media types, error messages)
+# to streams of any encoding: on Windows, output redirected to a file or a pipe is written in the
+# ANSI code page, such as cp1252, with strict errors. Every line is escaped before it is printed, so
+# printing never fails and never drops a character, and exit code 1 keeps meaning drift. JSON
+# reports are written in ASCII.
+
+# Characters that could act on a terminal or reorder what is shown: C0 and C1 controls, DEL, and the
+# bidirectional embedding, override and isolate controls.
+_TERMINAL_UNSAFE = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]")
+
+
+def _escape(char: str) -> str:
+    """A character as a JSON escape: ``\\uXXXX``, or a surrogate pair of two escapes above U+FFFF."""
+    code = ord(char)
+    if code < 0x10000:
+        return f"\\u{code:04x}"
+    code -= 0x10000
+    return f"\\u{0xD800 + (code >> 10):04x}\\u{0xDC00 + (code & 0x3FF):04x}"
+
+
+def _encodes(text: str, encoding: str | None) -> bool:
+    if encoding is None:
+        return True
+    try:
+        text.encode(encoding)
+    except (LookupError, ValueError):  # ValueError includes UnicodeEncodeError
+        return False
+    return True
+
+
+def _printable(text: str, encoding: str | None) -> str:
+    """``text`` with every character that could act on a terminal, or that ``encoding`` cannot encode, escaped.
+
+    ``encoding`` is the output stream's. None stands for a stream of str, such as io.StringIO, which
+    takes any character; an encoding that Python does not know is treated as ASCII. Escaping, rather
+    than the stream's error handler, keeps every character: a strict stream would raise, and a
+    lenient one would print ``?``.
+    """
+    if encoding is not None:
+        try:
+            codecs.lookup(encoding)
+        except LookupError:
+            encoding = "ascii"
+    if _TERMINAL_UNSAFE.search(text) is None and _encodes(text, encoding):
+        return text
+    return "".join(_escape(char) if _TERMINAL_UNSAFE.match(char) or not _encodes(char, encoding) else char for char in text)
+
+
+def _say(stream: TextIO, text: str) -> None:
+    """Print one line of text output, escaped by :func:`_printable` for the stream's encoding."""
+    encoding = getattr(stream, "encoding", None)
+    print(_printable(text, encoding if isinstance(encoding, str) else None), file=stream)
+
+
+def _say_lines(stream: TextIO, text: str) -> None:
+    """Print a message that may span lines, such as a YAML parser error, one escaped line at a time."""
+    for line in text.split("\n"):
+        _say(stream, line)
+
+
+def _print_json(stream: TextIO, document: Any) -> None:
+    """Print a JSON document in ASCII, with every non-ASCII character as a ``\\uXXXX`` escape, so any stream takes it."""
+    print(json.dumps(document, indent=2, ensure_ascii=True), file=stream)
+
+
 def _report_problems(problems: Sequence[str], as_json: bool, stderr: TextIO) -> int:
     if as_json:
-        print(json.dumps({"error": "config", "problems": list(problems)}, indent=2), file=stderr)
+        _print_json(stderr, {"error": "config", "problems": list(problems)})
     else:
-        print(f"FAILED with {len(problems)} configuration problem(s):", file=stderr)
+        _say(stderr, f"FAILED with {len(problems)} configuration problem(s):")
         for problem in problems:
-            print(f"  - {problem}", file=stderr)
+            _say_lines(stderr, f"  - {problem}")
     return EXIT_CONFIG
 
 
@@ -1305,14 +1458,10 @@ def _describe(result: CheckResult) -> str:
     return f"{where}: {result.detail}"
 
 
-# Characters of remote text that could act on a terminal or reorder what is shown: C0 and C1
-# controls, DEL, and the bidirectional embedding, override and isolate controls.
-_TERMINAL_UNSAFE = re.compile("[\\x00-\\x1f\\x7f-\\x9f\\u202a-\\u202e\\u2066-\\u2069]")
-
-
 def _quoted(text: str) -> str:
-    """Remote text as a double-quoted string that is safe to print to a terminal."""
-    return _TERMINAL_UNSAFE.sub(lambda match: f"\\u{ord(match.group()):04x}", json.dumps(text, ensure_ascii=False))
+    """Remote text as a JSON string. :func:`_say` escapes what is unsafe to print with JSON escapes, so
+    the printed string still decodes, as JSON, to the exact text."""
+    return json.dumps(text, ensure_ascii=False)
 
 
 def _canonical_summary(observation: Observation) -> str | None:
@@ -1402,33 +1551,33 @@ def run_watch(
         }
         if problems:
             report["problems"] = problems
-        print(json.dumps(report, indent=2, ensure_ascii=False), file=stdout)
+        _print_json(stdout, report)
         return code
 
     width = max((len(r.feed.source_id) for r in results), default=0)
     for result in results:
-        print(f"{result.outcome:<11} {result.feed.source_id:<{width}}  {_describe(result)}", file=stdout)
+        _say(stdout, f"{result.outcome:<11} {result.feed.source_id:<{width}}  {_describe(result)}")
         canonical = _canonical_summary(result.observations[0]) if result.outcome == ACCEPTED else None
         if canonical:
-            print(f"{'':<11} {'':<{width}}  {canonical}", file=stdout)
+            _say(stdout, f"{'':<11} {'':<{width}}  {canonical}")
     if counts[ACCEPTED]:
-        print(_READ_BEFORE_COMMITTING, file=stdout)
+        _say(stdout, _READ_BEFORE_COMMITTING)
     summary = ", ".join(f"{counts[o]} {o}" for o in OUTCOMES if counts[o])
-    print(f"Checked {len(results)} source(s) with {CANONICALIZATION}: {summary or 'nothing to check'}.", file=stdout)
+    _say(stdout, f"Checked {len(results)} source(s) with {CANONICALIZATION}: {summary or 'nothing to check'}.")
     if counts[DRIFT]:
         drifted = " ".join(f"--source {r.feed.source_id}" for r in results if r.outcome == DRIFT)
-        print(
+        _say(
+            stdout,
             "Drift means the watched text changed since its hash was recorded. Re-verify the anchors of each drifted "
             f"source against the official text, then record the new baseline with: lgrc watch {drifted} --accept",
-            file=stdout,
         )
     for result in written:
         relative = result.feed.path.relative_to(root) if result.feed.path and result.feed.path.is_relative_to(root) else result.feed.path
-        print(f"Updated {relative}: {', '.join(result.updated_fields)}.", file=stdout)
+        _say(stdout, f"Updated {relative}: {', '.join(result.updated_fields)}.")
     if written:
-        print("Source files changed: run `lgrc build` to refresh dist/lgrc-graph.json.", file=stdout)
+        _say(stdout, "Source files changed: run `lgrc build` to refresh dist/lgrc-graph.json.")
     for problem in problems:
-        print(f"FAILED: {problem}", file=stderr)
+        _say_lines(stderr, f"FAILED: {problem}")
     return code
 
 
@@ -1489,23 +1638,23 @@ def run_probe(
             "canonical_length": first.canonical_length if stable else None,
             "canonical_excerpt": first.canonical_excerpt if stable else None,
         }
-        print(json.dumps(report, indent=2, ensure_ascii=False), file=stdout)
+        _print_json(stdout, report)
         return code
-    print(f"probe {url} as {feed_type}" + (f" with selector {selector!r}" if selector else "") + f" ({CANONICALIZATION})", file=stdout)
+    _say(stdout, f"probe {url} as {feed_type}" + (f" with selector {selector!r}" if selector else "") + f" ({CANONICALIZATION})")
     for number, obs in enumerate((first, second), start=1):
         status = f"HTTP {obs.status}" if obs.status is not None else "no response"
         facts = f"{status}, {obs.content_type or 'no content type'}" + (f", {obs.size} bytes" if obs.size is not None else "")
-        print(f"  fetch {number}: {facts}: {obs.hash or 'ERROR ' + str(obs.error)}", file=stdout)
+        _say(stdout, f"  fetch {number}: {facts}: {obs.hash or 'ERROR ' + str(obs.error)}")
         canonical = _canonical_summary(obs)
         if canonical:
-            print(f"           {canonical}", file=stdout)
+            _say(stdout, f"           {canonical}")
     if stable:
-        print(f"stable: both fetches agree. To watch this page, record content_hash: {first.hash}", file=stdout)
-        print(_READ_BEFORE_RECORDING, file=stdout)
+        _say(stdout, f"stable: both fetches agree. To watch this page, record content_hash: {first.hash}")
+        _say(stdout, _READ_BEFORE_RECORDING)
     elif first.error is None and second.error is None:
-        print(f"unstable: the hashes differ {confirm_delay:g}s apart; this page is not stable under {CANONICALIZATION}", file=stdout)
+        _say(stdout, f"unstable: the hashes differ {confirm_delay:g}s apart; this page is not stable under {CANONICALIZATION}")
     else:
-        print("error: at least one fetch failed or could not be canonicalized", file=stdout)
+        _say(stdout, "error: at least one fetch failed or could not be canonicalized")
     return code
 
 

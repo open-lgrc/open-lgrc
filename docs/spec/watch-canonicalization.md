@@ -60,7 +60,7 @@ with these headers:
 
 | Header | Value |
 |---|---|
-| `User-Agent` | `open-lgrc-watch/0.1 (+https://github.com/royazr/open-lgrc)` |
+| `User-Agent` | `open-lgrc-watch/0.1 (+https://github.com/open-lgrc/open-lgrc)` |
 | `Accept` | depends on the feed type, see below |
 | `Accept-Encoding` | `identity` |
 
@@ -107,18 +107,26 @@ fails the fetch.
 
 The size limit is 5 MiB (5,242,880 bytes). A response that declares a larger `Content-Length` fails
 before its body is read. The body is read in chunks of at most 64 KiB, and the fetch fails as soon
-as more than 5,242,880 bytes have arrived. A body that ends before its declared `Content-Length`
-fails the fetch, so a cut-off response is never hashed.
+as more than 5,242,880 bytes have arrived.
 
-The timeout (`--timeout`, default 20 seconds) covers the whole fetch, redirects included. It is
-checked before each request and after each read of the body. The socket timeout of a request is the
-time left when the request is sent, and a read of the body returns as soon as any data has arrived,
-so a server that sends its body a byte at a time can overrun the deadline by at most one socket
-timeout: once the headers have arrived, a fetch ends within twice `--timeout` of its start. Two
-waits are not bounded by `--timeout`: name resolution, which follows the system resolver's own
-timeouts, and the status line and headers of each response, which are bounded only per network
-read, so a server that sends its headers a byte at a time can hold a fetch for much longer. Run
-scheduled watches under a job-level time limit, such as `timeout-minutes` in GitHub Actions.
+A body cut off before its declared `Content-Length` fails the fetch. So does a chunked body cut off
+inside a chunk, or anywhere before its last, zero-length chunk. Such a response is never hashed. A
+body delimited only by the connection closing, with neither `Content-Length` nor chunked encoding,
+cannot be checked for truncation: if the server closes the connection early, the part that arrived
+is hashed.
+
+The timeout (`--timeout`, default 20 seconds) sets one deadline for the whole fetch, redirects
+included. It is checked before each request. Every read of a response, from the status line to the
+end of the body, waits at most until the deadline: before each read from the socket, the socket
+timeout is set to the time left, and a read that would start after the deadline fails at once. A
+server that sends its headers or its body a byte at a time therefore cannot hold a fetch past the
+deadline, whether the body has a `Content-Length`, is chunked or ends when the connection closes.
+
+The steps before the response are bounded differently. Name resolution follows the system
+resolver's own timeouts. Each attempt to connect to one of the host's addresses may take up to the
+time left when the request started, and so may the TLS handshake and the sending of the request;
+the addresses are tried one at a time. Run scheduled watches under a job-level time limit, such as
+`timeout-minutes` in GitHub Actions.
 
 ## 4. Canonical forms
 
@@ -203,7 +211,11 @@ from the root element.
 
 1. Parse the body as XML with expat. A document with a DOCTYPE declaration is refused, which rules
    out entity expansion and external entities. The encoding comes from the byte-order mark or the
-   XML declaration; the HTTP `charset` parameter is ignored.
+   XML declaration; the HTTP `charset` parameter is ignored. The parser reads UTF-8, UTF-16,
+   ISO-8859-1 and US-ASCII itself, and any other encoding through Python's codec registry, one byte
+   per character. An XML declaration that names an encoding it cannot read fails the check: an
+   unknown name, a binary transform such as `base64`, or a multi-byte encoding such as `Shift_JIS`
+   or `UTF-32`.
 2. Entries:
    - Atom: the `entry` children of the root `feed` (namespace `http://www.w3.org/2005/Atom`);
    - RSS 2.0: the `item` elements under `channel` in the root `rss`;
@@ -353,7 +365,9 @@ pull request, since it is meant to fail validation until it is resolved.
 
 Exit code 1 means drift and nothing else. A failure of one feed never ends the run, and an internal
 error exits with 2, not with Python's default of 1, so a scheduled job cannot mistake a crash for
-drift.
+drift. The encoding of the output stream cannot change the exit code either: text output is escaped
+for that encoding and the `--json` reports are ASCII (section 8), so a page whose text the stream
+cannot encode, such as a Hebrew page on a cp1252 stream, is still reported in full.
 
 ## 8. Probing a URL
 
@@ -373,9 +387,15 @@ not that it holds the legal text: a cookie wall, a bot check or an error page se
 is just as stable. If the excerpt is not the text you mean to watch, choose a selector or another
 URL. `--accept` prints the excerpt of each hash it records; read it again before committing.
 
-In the printed excerpt, characters that could act on a terminal or reorder the line (C0 and C1
-controls, DEL, and the bidirectional embedding, override and isolate controls) appear as `\uXXXX`
-escapes. The JSON report holds the exact text.
+The excerpt is printed as a JSON string. In every line of the text report, of the probe output and
+of the messages about configuration problems and failed writes, characters that could act on a
+terminal or reorder the line (C0 and C1 controls, DEL, and the bidirectional embedding, override and
+isolate controls) appear as `\uXXXX` escapes. So do characters that the encoding of the output
+stream cannot represent, such as Hebrew letters on a cp1252 stream; a character above U+FFFF
+becomes a pair of escapes. The printed excerpt therefore still decodes, as JSON, to the exact text.
+A problem message that spans lines, such as a YAML parser error, keeps its line breaks. The `--json`
+reports are ASCII: every non-ASCII character in them is a `\uXXXX` escape, and they hold the exact
+text.
 
 ## 9. Test vectors
 
@@ -475,7 +495,7 @@ Hash: `sha256:786ac07e3cf25a4f143eeb13fe9c02c52543f1452301a99ba29fcd700e8f282c`
 - An XML endpoint that keeps its data in attributes does not suit `api`: attribute values are not
   part of the canonical form (4.6).
 - Probe a new feed with `--probe` before recording its baseline: check that both hashes agree, and
-  read the excerpt to confirm that it is the text you mean to watch.
+  read the excerpt to confirm that it is the text you mean to watch. Section 11 gives the steps.
 
 On 2026-12-18 the sources in `library/sources` behaved as follows:
 
@@ -488,7 +508,31 @@ On 2026-12-18 the sources in `library/sources` behaved as follows:
 | NIST (`www.nist.gov`) | HTTP 200, stable | `html_hash` with `#block-nist-www-content` |
 | OFAC (`ofac.treasury.gov`) | HTTP 200, stable | `html_hash` with `#block-ofac-content` |
 
-## 11. Limits and reproducibility
+## 11. Recording a baseline
+
+A baseline is the `content_hash` of a feed, recorded after a person has read the text it stands
+for.
+
+1. In the source record, set `watch_feed.feed_type`, `watch_feed.url` and, for an HTML page,
+   `watch_feed.selector`. For a new feed, leave out `content_hash`.
+2. Run `lgrc watch --probe URL [--feed-type TYPE] [--selector CSS]` and read the canonical text it
+   prints. If the two fetches disagree, or the text is not the text you mean to watch, change the
+   selector or the URL and probe again (section 10).
+3. Run `lgrc watch --source ID --accept`. It records the confirmed hash, today's date in
+   `last_checked` and `watch_status: ok`, and prints the canonical text again. Read it again: the
+   page may have changed since the probe.
+4. Run `lgrc build --reference-date YYYY-MM-DD` with the date you verified the text, then commit
+   the source record and `dist/lgrc-graph.json` through a pull request.
+
+After a confirmed drift, re-verify the anchors of the source against the official text (section 6),
+then record the new baseline with steps 3 and 4.
+
+`--update` records `watch_status` (`ok`, `drift` or `watch_error`) and, after an `ok` check,
+`last_checked`, but it never moves `content_hash`. Only `--accept` does, and only for the sources
+named with `--source`. A scheduled job that runs `lgrc watch --update` should open a pull request
+with the files it changed, never push to `main`, so that a person reviews every recorded drift.
+
+## 12. Limits and reproducibility
 
 - The HTML rule depends on Python's `html.parser`, which does not tokenize all markup the same way
   in every Python release. For example, Python 3.12.14 reads everything inside `title` as text,
@@ -503,7 +547,10 @@ On 2026-12-18 the sources in `library/sources` behaved as follows:
   for private suffixes such as `github.io`, and treats an unlisted country registry as a two-label
   domain.
 - Proxies are not supported, and compressed responses are refused rather than decoded.
-- `--timeout` does not bound name resolution or a response whose headers arrive slowly (3.5).
+- `--timeout` bounds every read of a response, but not name resolution. Each connection attempt,
+  the TLS handshake and the sending of the request may take up to the time left when the request
+  started (3.5).
+- A body that ends only when the connection closes cannot be checked for truncation (3.5).
 - Two fetches a few seconds apart show that a page is stable over seconds, not over days. Text that
   changes daily inside the selected element produces a drift every day.
 - The recorded `watch_status` holds one state per source. While a drift is on record, later checks

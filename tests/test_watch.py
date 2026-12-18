@@ -1,7 +1,8 @@
 """Tests for the source-change watcher (``lgrc watch``).
 
-No test touches the network. Checks go through an injected fake fetcher; the fetch policy is
-exercised through a fake urllib opener, a patched resolver and local socket pairs.
+No test reaches the internet. Checks go through an injected fake fetcher; the fetch policy is
+exercised through a fake urllib opener, a patched resolver, local socket pairs and a local server on
+127.0.0.1. The output tests run ``lgrc`` in a subprocess with a fake fetcher.
 
 Workspaces are built in tmp_path. Only the two library contract tests read library/, and they check
 rules that every valid library must meet (its URLs pass the fetch policy, its watch configuration
@@ -13,6 +14,7 @@ from __future__ import annotations
 import codecs
 import datetime as dt
 import email.message
+import errno
 import hashlib
 import http.client
 import io
@@ -22,8 +24,10 @@ import os
 import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import threading
+import time
 import types
 import urllib.error
 import urllib.request
@@ -376,6 +380,44 @@ def test_api_xml_refuses_dtds_broken_xml_and_documents_without_text(body, messag
         watch.content_hash("api", body, "application/xml")
 
 
+def xml_declaring(encoding: str) -> bytes:
+    return (
+        f'<?xml version="1.0" encoding="{encoding}"?>'
+        '<rss version="2.0"><channel><item><guid>urn:a</guid><pubDate>Mon, 05 Jan 2026</pubDate></item></channel></rss>'
+    ).encode("ascii")
+
+
+@pytest.mark.parametrize(
+    "encoding, reason",
+    [
+        ("base64", "which is not a known text encoding"),  # a binary transform: LookupError
+        ("text", "which is not a known text encoding"),  # an unknown name: LookupError
+        ("shift_jis", "which cannot be read: multi-byte encodings are not supported"),  # ValueError
+        ("utf-32", "which cannot be read: multi-byte encodings are not supported"),  # ValueError
+        ("undefined", "which cannot be read: undefined encoding"),  # UnicodeError
+    ],
+)
+@pytest.mark.parametrize("feed_type", ["rss", "api"])
+def test_an_xml_declaration_naming_an_unreadable_encoding_is_a_canonicalization_error(feed_type, encoding, reason):
+    """Regression: expat raised LookupError, ValueError or UnicodeError, which only observe()'s catch-all caught."""
+    with pytest.raises(watch.CanonicalizationError, match=f"^the XML declaration names the encoding '{encoding}', {reason}"):
+        watch.content_hash(feed_type, xml_declaring(encoding), "application/xml")
+
+
+def test_an_xml_declaration_naming_a_readable_single_byte_encoding_still_parses():
+    assert watch.feed_canonical_lines(xml_declaring("windows-1255")) == "urn:a|Mon, 05 Jan 2026"
+
+
+def test_a_feed_declaring_an_unreadable_encoding_is_a_watch_error_with_a_clear_message(tmp_path):
+    write_source(tmp_path, feed_type="rss")
+    feed_body = watch.FetchResult(url=PAGE_URL, final_url=PAGE_URL, status=200, content_type="application/rss+xml", body=xml_declaring("base64"))
+    code, out, _ = run(tmp_path, feed_body)
+    assert code == 3
+    assert "watch_error test.law.2024" in out
+    assert "the XML declaration names the encoding 'base64', which is not a known text encoding" in out
+    assert "could not be canonicalized" not in out
+
+
 def test_selector_is_refused_for_feed_types_other_than_html():
     with pytest.raises(watch.WatchConfigError, match="only supported"):
         watch.content_hash("api", b'{"a": 1}', "application/json", "#x")
@@ -691,6 +733,14 @@ def test_the_deadline_is_checked_after_every_read_of_the_body(monkeypatch):
     assert dripping.reads < 10
 
 
+def test_every_request_of_a_fetch_carries_its_one_deadline(monkeypatch):
+    """The connection bounds every read of the response by this deadline, so a redirect must not restart it."""
+    monkeypatch.setattr(watch, "time", types.SimpleNamespace(monotonic=FakeClock(step=0.0)))
+    opener = FakeOpener({EURLEX: redirect(EURLEX, "/next"), "https://eur-lex.europa.eu/next": FakeHTTPResponse(b"<p>x</p>")})
+    watch.https_fetch(EURLEX, timeout=5, opener=opener)
+    assert [request.deadline for request in opener.requests] == [1005.0, 1005.0]
+
+
 def test_the_deadline_is_checked_before_every_request(monkeypatch):
     monkeypatch.setattr(watch, "time", types.SimpleNamespace(monotonic=FakeClock(step=3.0)))
     opener = FakeOpener({EURLEX: redirect(EURLEX, "/next"), "https://eur-lex.europa.eu/next": FakeHTTPResponse(b"<p>x</p>")})
@@ -744,6 +794,131 @@ def test_a_response_shorter_than_its_content_length_is_a_fetch_error():
         client.close()
 
 
+@pytest.mark.parametrize(
+    "wire",
+    [b"a\r\nabc", b"3\r\nabc\r\n", b"3\r\nabc\r\n2"],
+    ids=["inside-a-chunk", "between-chunks", "inside-a-chunk-size-line"],
+)
+def test_a_chunked_body_cut_off_before_its_last_chunk_is_a_fetch_error(wire):
+    response, client, thread = _socket_response(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n" + wire)
+    try:
+        with pytest.raises(watch.FetchError, match="reading the response failed: IncompleteRead"):
+            watch._read_capped(response, watch.MAX_RESPONSE_BYTES, float("inf"), PAGE_URL, 1.0)
+    finally:
+        thread.join()
+        response.close()
+        client.close()
+
+
+def test_a_body_delimited_by_the_connection_closing_cannot_be_checked_for_truncation():
+    """The documented limit of section 3.5: without Content-Length or chunks, an early close looks like the end."""
+    response, client, thread = _socket_response(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\nabc")
+    try:
+        assert watch._read_capped(response, watch.MAX_RESPONSE_BYTES, float("inf"), PAGE_URL, 1.0) == b"abc"
+    finally:
+        thread.join()
+        response.close()
+        client.close()
+
+
+PAYLOAD = b"<p>" + b"a" * 33 + b"</p>"
+FRAMINGS = {
+    "content-length": (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 40\r\n\r\n", PAYLOAD),
+    "chunked": (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nTransfer-Encoding: chunked\r\n\r\n", b"28\r\n" + PAYLOAD + b"\r\n0\r\n\r\n"),
+    "close-delimited": (b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n", PAYLOAD),
+}
+SLOW_TIMEOUT = 0.5
+# Under SLOW_TIMEOUT, so a socket timeout that is reset to the whole timeout before every read never fires.
+SLOW_INTERVAL = 0.45
+
+
+def _serve_one_request(listener: socket.socket, head: bytes, drip: bytes, interval: float, stop: threading.Event) -> None:
+    """Read one request, send ``head``, then ``drip`` one byte every ``interval`` seconds (all at once if 0)."""
+    try:
+        conn, _ = listener.accept()
+    except OSError:
+        return
+    with conn:
+        try:
+            conn.settimeout(10)
+            request = b""
+            while b"\r\n\r\n" not in request:
+                data = conn.recv(4096)
+                if not data:
+                    return
+                request += data
+            if not interval:
+                conn.sendall(head + drip)
+                return
+            conn.sendall(head)
+            for byte in drip:
+                if stop.wait(interval):
+                    return
+                conn.sendall(bytes([byte]))
+        except OSError:
+            return
+
+
+@pytest.fixture
+def local_server(monkeypatch):
+    """Send the real opener's next connection to a one-request server on 127.0.0.1, without TLS.
+
+    The resolver answers with a public address, so the address guard passes; the connection then goes to the local
+    server, and TLS is skipped. Everything else is the default opener: urllib, http.client and the watch classes.
+    """
+    started = []
+
+    def start(head: bytes, drip: bytes = b"", interval: float = 0.0) -> None:
+        listener = socket.create_server(("127.0.0.1", 0))
+        listener.settimeout(10)
+        stop = threading.Event()
+        thread = threading.Thread(target=_serve_one_request, args=(listener, head, drip, interval, stop), daemon=True)
+        thread.start()
+        started.append((listener, stop, thread))
+        address = listener.getsockname()
+
+        def connect(remote, timeout=None, source_address=None):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(timeout)
+            sock.connect(address)
+            return sock
+
+        monkeypatch.setattr(socket, "getaddrinfo", _addrinfo("93.184.216.34"))
+        monkeypatch.setattr(socket, "create_connection", connect)
+        monkeypatch.setattr(ssl.SSLContext, "wrap_socket", lambda self, sock, **kwargs: sock)
+
+    yield start
+    for listener, stop, thread in started:
+        stop.set()
+        thread.join(5)
+        listener.close()
+
+
+@pytest.mark.parametrize("framing", sorted(FRAMINGS))
+def test_the_default_opener_reads_a_whole_body_of_every_framing(local_server, framing):
+    head, wire = FRAMINGS[framing]
+    local_server(head, wire)
+    result = watch.https_fetch(PAGE_URL, timeout=5)
+    assert (result.status, result.content_type, result.body) == (200, "text/html", PAYLOAD)
+
+
+@pytest.mark.parametrize("framing", ["content-length", "chunked", "close-delimited", "headers"])
+def test_the_timeout_bounds_every_read_of_a_response_sent_a_byte_at_a_time(local_server, framing):
+    """Regression: each socket read could wait as long as the time left when the request was sent, so a server that
+    sent a byte just before each timeout held a fetch for twice --timeout, and far longer while a chunk size line or
+    the headers arrived, since a single read of those makes many socket reads."""
+    if framing == "headers":
+        head, wire = b"", b"".join(FRAMINGS["content-length"])
+    else:
+        head, wire = FRAMINGS[framing]
+    local_server(head, wire, SLOW_INTERVAL)
+    start = time.monotonic()
+    with pytest.raises(watch.FetchError, match="timed out"):
+        watch.https_fetch(PAGE_URL, timeout=SLOW_TIMEOUT)
+    elapsed = time.monotonic() - start
+    assert SLOW_TIMEOUT <= elapsed < SLOW_TIMEOUT + 0.3
+
+
 def test_only_http_200_is_accepted():
     challenge = FakeHTTPResponse(b"<html>checking your browser</html>", status=202)
     with pytest.raises(watch.FetchError, match="HTTP 202") as info:
@@ -766,7 +941,7 @@ def test_requests_identify_the_watcher_and_carry_no_cookie_or_credentials():
     watch.https_fetch(PAGE_URL, opener=opener, accept=watch.ACCEPT_HEADERS["html_hash"])
     request = opener.requests[0]
     headers = {key.lower(): value for key, value in request.header_items()}
-    assert headers["user-agent"] == "open-lgrc-watch/0.1 (+https://github.com/royazr/open-lgrc)"
+    assert headers["user-agent"] == "open-lgrc-watch/0.1 (+https://github.com/open-lgrc/open-lgrc)"
     assert headers["accept-encoding"] == "identity"
     assert headers["accept"].startswith("text/html")
     assert "cookie" not in headers and "authorization" not in headers
@@ -1362,6 +1537,37 @@ def test_an_unreadable_source_file_is_a_configuration_error(tmp_path):
     assert code == 2 and "cannot be read" in out and fetcher.calls == []
 
 
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="needs a non-root user so permissions apply")
+def test_an_unlistable_sources_directory_is_a_configuration_error(tmp_path):
+    write_source(tmp_path)
+    directory = tmp_path / "library/sources"
+    directory.chmod(0)
+    try:
+        code, out, fetcher = run(tmp_path)
+    finally:
+        directory.chmod(0o755)
+    assert code == 2 and fetcher.calls == []
+    assert "FAILED with 1 configuration problem(s):" in out
+    assert "cannot list library/sources: [Errno 13] Permission denied" in out
+
+
+def test_a_source_file_whose_read_fails_during_the_preflight_is_a_configuration_error(tmp_path, monkeypatch):
+    """load_feeds read the file; the preflight reads it again before any fetch, and that read fails."""
+    path = write_source(tmp_path)
+    real_read_bytes = Path.read_bytes
+
+    def read_bytes(self):
+        if self == path:
+            raise OSError(errno.EIO, "Input/output error", str(self))
+        return real_read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    code, out, fetcher = run(tmp_path, update=True)
+    assert code == 2 and fetcher.calls == []
+    assert "FAILED with 1 configuration problem(s):" in out
+    assert f"[test.law.2024] cannot be updated in place: [Errno {errno.EIO}] Input/output error" in out
+
+
 def test_missing_content_hash_points_to_probe_and_accept(tmp_path):
     path = write_source(tmp_path)
     path.write_text(path.read_text(encoding="utf-8").replace(f'  content_hash: "{HASH_A}"\n', ""), encoding="utf-8")
@@ -1584,3 +1790,131 @@ def test_watch_is_registered_on_the_lgrc_parser():
     assert args.update and args.as_json and not args.accept
     assert (args.timeout, args.confirm_delay) == (7.0, 0.0)
     assert args.func is watch.cmd_watch
+
+
+# --------------------------------------------------------------------------------------------
+# Output on any stream encoding
+# --------------------------------------------------------------------------------------------
+
+HEBREW_TEXT = "חוק הגנת הפרטיות"  # the Protection of Privacy Law
+HEBREW_PAGE = f"<html><body><p>{HEBREW_TEXT}</p></body></html>"
+
+CP1252_DRIVER = """\
+import sys
+
+from open_lgrc import cli, watch
+
+
+def fetch(url, *, timeout, accept):
+    return watch.FetchResult(url=url, final_url=url, status=200, content_type="text/html; charset=utf-8", body={body})
+
+
+watch.https_fetch = fetch
+sys.exit(cli.main({argv}))
+"""
+
+
+def escaped(text: str) -> str:
+    """``text`` as printed on a cp1252 stream: each character that cp1252 lacks as a \\uXXXX escape."""
+    return "".join(char if char.encode("cp1252", errors="ignore") else f"\\u{ord(char):04x}" for char in text)
+
+
+def run_lgrc_on_cp1252(tmp_path: Path, argv: list[str], body: bytes) -> tuple[int, bytes, str]:
+    """Run ``lgrc`` in a subprocess whose stdout is cp1252 with strict errors, as on Windows with redirected output.
+
+    Every fetch returns ``body``. Returns the exit code, the stdout bytes and stderr as text.
+    """
+    code = CP1252_DRIVER.format(body=ascii(body), argv=ascii(argv))
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "SOURCE_DATE_EPOCH": TODAY_EPOCH}
+    env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(ROOT / "src"), os.environ.get("PYTHONPATH")]))
+    proc = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env, capture_output=True, timeout=120, check=False)
+    return proc.returncode, proc.stdout, proc.stderr.decode("cp1252", errors="replace")
+
+
+def test_a_drift_on_a_hebrew_page_exits_1_with_its_json_report_when_stdout_is_cp1252(tmp_path):
+    """Regression: printing the report raised UnicodeEncodeError after the source file was written, so a confirmed
+    drift exited with 2 and the report was lost."""
+    path = write_source(tmp_path)
+    argv = ["watch", "--root", str(tmp_path), "--update", "--confirm-delay", "0", "--json"]
+    code, out, err = run_lgrc_on_cp1252(tmp_path, argv, HEBREW_PAGE.encode())
+    assert code == 1, err
+    assert out.isascii()
+    report = json.loads(out)
+    (result,) = report["results"]
+    assert (report["exit_code"], result["outcome"], result["updated_fields"]) == (1, "drift", ["watch_status"])
+    assert [fetch["canonical_excerpt"] for fetch in result["fetches"]] == [HEBREW_TEXT, HEBREW_TEXT]
+    assert read_yaml(path)["watch_feed"]["watch_status"] == "drift"
+
+
+def test_a_drift_on_a_hebrew_url_exits_1_with_its_text_report_when_stdout_is_cp1252(tmp_path):
+    path = write_source(tmp_path, url=HEBREW_URL)
+    argv = ["watch", "--root", str(tmp_path), "--update", "--confirm-delay", "0"]
+    code, out, err = run_lgrc_on_cp1252(tmp_path, argv, HEBREW_PAGE.encode())
+    assert code == 1, err
+    text = out.decode("cp1252")
+    assert f"drift       test.law.2024  html_hash {escaped(HEBREW_URL)}: recorded {HASH_A}, observed {html_hash(HEBREW_PAGE)}" in text
+    assert "Updated library/sources/test.law.2024.yaml: watch_status." in text
+    assert read_yaml(path)["watch_feed"]["watch_status"] == "drift"
+
+
+def test_accept_prints_the_hebrew_excerpt_as_escapes_when_stdout_is_cp1252(tmp_path):
+    path = write_source(tmp_path)
+    argv = ["watch", "--root", str(tmp_path), "--source", "test.law.2024", "--accept", "--confirm-delay", "0"]
+    code, out, err = run_lgrc_on_cp1252(tmp_path, argv, HEBREW_PAGE.encode())
+    assert code == 0, err
+    assert f'canonical text, {len(HEBREW_TEXT.encode())} bytes: "{escaped(HEBREW_TEXT)}"' in out.decode("cp1252")
+    assert read_yaml(path)["watch_feed"]["content_hash"] == html_hash(HEBREW_PAGE)
+
+
+@pytest.mark.parametrize("as_json", [False, True], ids=["text", "json"])
+def test_probe_of_a_hebrew_url_and_page_succeeds_when_stdout_is_cp1252(tmp_path, as_json):
+    argv = ["watch", "--probe", HEBREW_URL, "--confirm-delay", "0"] + (["--json"] if as_json else [])
+    code, out, err = run_lgrc_on_cp1252(tmp_path, argv, HEBREW_PAGE.encode())
+    assert code == 0, err
+    if as_json:
+        assert out.isascii()
+        report = json.loads(out)
+        assert (report["url"], report["canonical_excerpt"]) == (HEBREW_URL, HEBREW_TEXT)
+    else:
+        text = out.decode("cp1252")
+        assert f"probe {escaped(HEBREW_URL)} as html_hash" in text
+        assert text.count(f'"{escaped(HEBREW_TEXT)}"') == 2
+
+
+def probe_text(markup: str, stream: io.TextIOWrapper) -> str:
+    """The text output of a stable probe of ``markup``, written to ``stream`` and decoded with its encoding."""
+    fetcher = FakeFetcher(page(markup), page(markup))
+    assert watch.run_probe(PAGE_URL, fetcher=fetcher, sleep=Sleep(), stdout=stream, stderr=io.StringIO()) == 0
+    stream.flush()
+    return stream.buffer.getvalue().decode(stream.encoding)
+
+
+def test_a_lenient_stream_gets_escapes_not_question_marks():
+    """A stream with errors='replace' prints '?' for every character it lacks: the text would be lost unseen."""
+    text = probe_text(HEBREW_PAGE, io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="replace"))
+    assert "?" not in text
+    assert text.count(f'"{escaped(HEBREW_TEXT)}"') == 2
+
+
+def test_the_printed_excerpt_decodes_as_json_to_the_exact_text():
+    canonical = "חוק \U0001d504 \x1b[2J‮ end"  # Hebrew, a character above U+FFFF, an escape sequence, an override
+    text = probe_text(f"<p>{canonical}</p>", io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict"))
+    assert text.isascii()
+    (line, _) = [line for line in text.splitlines() if "canonical text," in line]
+    assert "\\ud835\\udd04" in line
+    assert json.loads(line.split(" bytes: ", 1)[1]) == canonical
+
+
+def test_control_characters_from_the_server_are_escaped_in_every_line(tmp_path, fake_network, capsys):
+    """Regression: only the excerpt was escaped, so an HTTP reason phrase or a Content-Type from the server reached
+    the terminal unchanged."""
+    write_source(tmp_path)
+    code, out, _ = run(tmp_path, watch.FetchError("HTTP 403 Forbidden\x1b]0;owned\x07\rok", status=403))
+    assert code == 3
+    assert "\x1b" not in out and "\x07" not in out and "\r" not in out
+    assert "HTTP 403 Forbidden\\u001b]0;owned\\u0007\\u000dok" in out
+    odd = page(PAGE_V1, content_type="text/html; charset=utf-8\x1b[31m")
+    fake_network(odd, odd)
+    assert cli.main(["watch", "--probe", PAGE_URL, "--confirm-delay", "0"]) == 0
+    printed = capsys.readouterr().out
+    assert "\x1b" not in printed and "text/html; charset=utf-8\\u001b[31m" in printed
