@@ -1,1 +1,90 @@
 # Open LGRC
+
+An open schema, a source-grounded library and a reference engine for legal, governance, risk and compliance (LGRC) obligations.
+
+> **Draft specification 0.1.** The seed library was drafted with AI assistance and has not yet had a qualified legal review. Open LGRC is not legal advice; read the [disclaimer](DISCLAIMER.md).
+
+Open LGRC writes legal obligations as versioned records that cite the official text, carry the logic that decides when they apply, and can be tested. A person, a CI job and an AI agent that ask the same question get the same answer, with citations and the review status of every record behind it.
+
+## What it adds
+
+- **Applicability you can evaluate.** Each principle states the jurisdictions, nexus (establishment, customer markets, compute regions), roles, activity triggers, numeric thresholds and AI risk tiers that make it apply. The engine evaluates them deterministically.
+- **"Unknown" is not "no".** A missing metric or missing nexus data makes a principle undetermined, and the result says what to supply. It is never silently dropped.
+- **Conflicts between obligations.** When two rules pull in opposite directions, for example GDPR data minimization and the bias-detection allowance in Article 10(5) of the EU AI Act, a conflict record gives prioritized resolution paths by jurisdiction and risk appetite. An unresolved conflict always goes to a person.
+- **Grounded in official sources.** Every principle cites source cards down to the article, with effective dates, authoritative languages and a watch that detects changes in the official text.
+- **Exceptions that expire when the law changes.** Each principle's identity is a UUIDv5 computed from its normative content and the law it cites. An approved exception is pinned to that identity, so it stops applying when the rule or the law changes.
+- **Built for AI agents.** An MCP server exposes read-only evaluation and lookup tools. Every answer carries the graph digest, citations and review status.
+- **Interoperable.** The library exports to an OSCAL catalog.
+
+## Quick start
+
+Open LGRC needs Python 3.10 or later. It is not on PyPI yet, so install it from a clone:
+
+```bash
+git clone https://github.com/royazr/open-lgrc.git
+cd open-lgrc
+python -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+lgrc validate    # validate the library and run the golden evals
+lgrc check       # confirm the committed graph matches the sources
+pytest -q
+```
+
+Evaluate a scenario. An HR-tech SaaS company established in Israel, with customers in Germany and Israel, wants to test its high-risk AI screening model for bias using special-category data:
+
+```bash
+lgrc evaluate --context evals/eval.saas-llm-eu-il.yaml \
+  --overlay examples/overlays/org-overlay.example.yaml --system-id hr-screening-ai
+```
+
+An excerpt of the result:
+
+```json
+{
+  "matched_principles": ["ai.bias-monitoring", "priv.data-minimization", "priv.il-sensitive-minimization"],
+  "matched_conflicts": [
+    {
+      "conflict_id": "conflict.priv-vs-ai-bias",
+      "effective_appetite": "conservative",
+      "selected_paths": ["conservative-synthetic-only-hold"]
+    }
+  ],
+  "matched_resolution_modes": ["conditional_hold_with_escalation"],
+  "waived_controls": ["priv.min.retention-ttl"],
+  "escalation_required": true
+}
+```
+
+GDPR minimization and the AI Act's bias-detection allowance are in tension. The organization's privacy appetite is conservative, so the engine selects the path that starts with synthetic data and holds real special-category data until counsel approves, and it requires escalation to a person. The overlay's approved exception waives one waivable control for this system. The full result also lists the required controls, citations with URLs, the review status of each principle, and notices such as the unofficial translation of the Israeli law.
+
+## How it works
+
+| Layer | Where | What |
+|---|---|---|
+| Sources (RESU) | `library/sources/` | Official texts in five tiers, from legislation to standards, with anchors, dates and watch feeds |
+| Principles (Princi) | `library/principles/` | Obligations, prohibitions, permissions and rights, with applicability, grounding, controls and interpretations by risk appetite |
+| Conflicts (`_conflicts`) | `library/conflicts/` | Principles in tension and their prioritized resolution paths |
+| Overlays | `examples/overlays/` | An organization's private profile: where it operates, its systems, risk appetite and approved exceptions |
+| Golden evals | `evals/` | Scenarios with exact expected outcomes, run on every build |
+| Engine and CLI | `src/open_lgrc/` | Compiler, evaluation engine, `lgrc` command, MCP server, source watch, OSCAL export |
+
+The JSON Schemas in [`schemas/`](schemas/) define every record type. [Architecture](docs/architecture.md) explains the evaluation semantics, identities and guards; the [specification overview](docs/spec/README.md) lists what version 0.1 covers.
+
+## For AI agents
+
+```bash
+pip install -e ".[mcp]"
+lgrc mcp --graph dist/lgrc-graph.json
+```
+
+See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client.
+
+## Contributing
+
+Contributions of sources, principles, conflicts and evals are welcome, and so are reviews by lawyers qualified in a covered jurisdiction. Start with [CONTRIBUTING.md](CONTRIBUTING.md). [GOVERNANCE.md](GOVERNANCE.md) explains roles, the maturity ladder and how decisions are made; [MAINTAINERS.md](MAINTAINERS.md) lists who is involved and which roles are open.
+
+Please report a legal inaccuracy with the issue template of that name, and a security problem as described in [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

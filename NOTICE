@@ -1,1 +1,21 @@
-NOTICE placeholder
+Open LGRC
+Copyright 2026 The Open LGRC contributors
+
+This product includes software, schemas and library content developed by
+the Open LGRC contributors (https://github.com/royazr/open-lgrc).
+
+Third-party material:
+
+- CODE_OF_CONDUCT.md is adapted from the Contributor Covenant, version 3.0,
+  stewarded by the Organization for Ethical Source and licensed under
+  CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+
+- tests/fixtures/oscal/oscal_catalog_schema.json is the OSCAL catalog JSON
+  schema from OSCAL release 1.2.3, created by the National Institute of
+  Standards and Technology (NIST). It is in the public domain in the United
+  States and dedicated to the public domain worldwide under CC0 1.0
+  Universal. See tests/fixtures/oscal/README.md.
+
+The laws, regulations, judgments and standards that the library refers to
+are published by their issuing bodies. Each source card links to the
+official text.
