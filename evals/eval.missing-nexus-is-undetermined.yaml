@@ -1,0 +1,23 @@
+id: "eval.missing-nexus-is-undetermined"
+schema_version: "0.1"
+title: "Missing establishment and market data leaves GDPR data minimization undetermined, not inapplicable"
+scenario_prompt: "An assistant is asked: 'We are a German company collecting customer emails for a newsletter. What applies?' It passes the country, the role and the activity, but no nexus details: where the company is established, which markets it serves, or where it computes."
+
+system_context:
+  as_of_date: "2026-12-15"
+  jurisdictions: ["DE"]
+  actor_roles: ["controller"]
+  triggers:
+    - "personal_data_collection"
+  risk_appetite: "balanced"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles: []
+  expected_unknown_threshold_principles: []
+  expected_unknown_nexus_principles:
+    - "priv.data-minimization"
+  expected_conflicts: []
+  expected_resolution_modes: []
+  must_require_escalation: false
+  max_source_drift_allowed: "clean_only"

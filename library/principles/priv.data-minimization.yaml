@@ -8,7 +8,7 @@ maturity: "beta"
 consensus: "settled"
 
 applicability:
-  jurisdictions: ["EEA", "UK"]
+  jurisdictions: ["EEA", "GB"]
   required_nexus: ["corporate_establishment", "customer_markets"]
   actor_roles: ["controller", "processor"]
   conditions:

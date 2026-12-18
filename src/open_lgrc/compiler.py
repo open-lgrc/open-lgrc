@@ -17,6 +17,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from .constants import (
     ACTIVE_SOURCE_STATUSES,
+    COUNTRY_CODE_RE,
     ENGINE_EXTENSIONS,
     JURISDICTION_GROUNDING_AUTHORITY,
     SCHEMA_VERSION,
@@ -69,6 +70,24 @@ def parse_iso_date(value: Any, ctx: str, errors: list[str]) -> dt.date | None:
     except ValueError:
         errors.append(f"[{ctx}] Invalid ISO calendar date: {value!r}")
         return None
+
+
+def check_scope_codes(codes: list[str], hierarchy: dict[str, Any], label: str, errors: list[str], *, countries_only: bool = False) -> None:
+    """Reject codes that are malformed, unknown blocs, or aliases (records must use the ISO 3166-1 code)."""
+    aliases = hierarchy.get("aliases", {}) or {}
+    blocs = hierarchy.get("blocs", {}) or {}
+    wildcard = hierarchy.get("wildcard", "GLOBAL")
+    for code in codes:
+        if not isinstance(code, str):
+            errors.append(f"[{label}] Jurisdiction code {code!r} must be a string")
+        elif code in aliases:
+            errors.append(f"[{label}] Jurisdiction code {code!r} is an alias; use the ISO 3166-1 code {aliases[code]!r}")
+        elif COUNTRY_CODE_RE.fullmatch(code):
+            continue
+        elif countries_only:
+            errors.append(f"[{label}] {code!r} is not an ISO 3166 country or subdivision code")
+        elif code != wildcard and code not in blocs:
+            errors.append(f"[{label}] {code!r} is neither an ISO 3166 code, a bloc defined in taxonomy/jurisdictions.yaml, nor {wildcard}")
 
 
 def _review_due(lifecycle: dict[str, Any], label: str, errors: list[str]) -> dt.date | None:
@@ -149,7 +168,9 @@ def _load_taxonomies(
     )
 
 
-def _compile_sources(root: Path, v_src: Draft202012Validator, reference_date: dt.date, errors: list[str]) -> dict[str, dict[str, Any]]:
+def _compile_sources(
+    root: Path, v_src: Draft202012Validator, hierarchy: dict[str, Any], reference_date: dt.date, errors: list[str]
+) -> dict[str, dict[str, Any]]:
     sources: dict[str, dict[str, Any]] = {}
     for path in list_content_files(root / Layout.SOURCES, errors, Layout.SOURCES):
         label = f"sources/{path.name}"
@@ -164,6 +185,7 @@ def _compile_sources(root: Path, v_src: Draft202012Validator, reference_date: dt
             continue
         if path.stem != sid:
             errors.append(f"[{label}] File name must match the source id ({sid}.yaml)")
+        check_scope_codes([doc["jurisdiction"]], hierarchy, label, errors)
 
         parse_iso_date(doc["effective_from"], f"{sid}.effective_from", errors)
         if doc.get("sunset_date"):
@@ -198,7 +220,7 @@ def _compile_sources(root: Path, v_src: Draft202012Validator, reference_date: dt
         last_checked = parse_iso_date(feed.get("last_checked", ""), f"{sid}.watch_feed.last_checked", errors)
         cadence = feed.get("check_cadence_days", 90)
         doc["_compiled"] = {
-            "drift_status": "watch_error" if feed.get("watch_status", "ok") != "ok" else "clean",
+            "drift_status": "clean" if feed.get("watch_status", "ok") == "ok" else feed["watch_status"],
             "ttl_status": "overdue" if (last_checked and (reference_date - last_checked).days > cadence) else "fresh",
             "has_unofficial_translation": any(not lang.get("is_authoritative", True) for lang in languages),
         }
@@ -293,6 +315,7 @@ def _compile_principles(
             if doc.get("maturity") == "stable" and not src["watch_feed"].get("content_hash"):
                 errors.append(f"[{pid}] Stable principle cannot depend on unhashed source '{sid}' (watch_feed.content_hash is null)")
 
+        check_scope_codes(app["jurisdictions"], hierarchy, label, errors)
         for jurisdiction in app["jurisdictions"]:
             if jurisdiction == hierarchy.get("wildcard", "GLOBAL"):
                 covered = jurisdiction_covered_by_source(jurisdiction, any_source_jurisdictions, hierarchy)
@@ -379,6 +402,7 @@ def _compile_conflicts(
     sources: dict[str, dict[str, Any]],
     principles: dict[str, dict[str, Any]],
     valid_triggers: set[str],
+    hierarchy: dict[str, Any],
     reference_date: dt.date,
     control_owners: dict[str, str],
     errors: list[str],
@@ -428,8 +452,10 @@ def _compile_conflicts(
 
         seen_paths: set[str] = set()
         seen_priorities: set[int] = set()
+        safeguard_defs: dict[str, dict[str, Any]] = {}
         for rpath in doc["resolution_paths"]:
             path_id = rpath["path_id"]
+            check_scope_codes(rpath.get("applies_to_jurisdictions", []), hierarchy, f"{cid}.{path_id}", errors)
             if path_id in seen_paths:
                 errors.append(f"[{cid}] Duplicate resolution_paths.path_id: {path_id}")
             seen_paths.add(path_id)
@@ -446,6 +472,9 @@ def _compile_conflicts(
                         errors.append(f"[{cid}.{path_id}] Unknown trigger in when_triggers: {trigger!r}")
             for safeguard in rpath["required_safeguards"]:
                 sgid = safeguard["safeguard_id"]
+                if sgid in safeguard_defs and safeguard_defs[sgid] != safeguard:
+                    errors.append(f"[{cid}.{path_id}] safeguard_id '{sgid}' is defined differently in another resolution path")
+                safeguard_defs.setdefault(sgid, safeguard)
                 owner = control_owners.get(sgid)
                 if owner and owner != cid:
                     errors.append(f"[{cid}.{path_id}] safeguard_id '{sgid}' collides with '{owner}'")
@@ -474,6 +503,16 @@ def _compile_overlays(
             continue
         reject_placeholders(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
+
+        overlay_codes = list(doc["active_jurisdictions"])
+        for codes in doc.get("jurisdiction_nexus", {}).values():
+            overlay_codes.extend(codes)
+        for flow in doc.get("data_flows", []):
+            overlay_codes.extend([flow["from"], flow["to"]])
+        for system in doc.get("systems", []):
+            for codes in system.get("jurisdiction_nexus", {}).values():
+                overlay_codes.extend(codes)
+        check_scope_codes(sorted(set(overlay_codes)), hierarchy, label, errors, countries_only=True)
 
         active = set(doc["active_jurisdictions"])
         expanded = expand_jurisdictions(doc["active_jurisdictions"], hierarchy)
@@ -532,7 +571,7 @@ def compile_workspace(root: Path, reference_date: dt.date, deterministic: bool =
     allowed_opa = load_opa_capabilities(root / Layout.HOOKS / "opa-capabilities.json", errors)
 
     triggers_doc, valid_triggers, hierarchy, valid_metrics, metrics_doc = _load_taxonomies(root, validators["taxonomy.schema.json"], errors)
-    sources = _compile_sources(root, validators["source.schema.json"], reference_date, errors)
+    sources = _compile_sources(root, validators["source.schema.json"], hierarchy, reference_date, errors)
     control_owners: dict[str, str] = {}
     principles = _compile_principles(
         root,
@@ -547,10 +586,14 @@ def compile_workspace(root: Path, reference_date: dt.date, deterministic: bool =
         errors,
     )
     conflicts = _compile_conflicts(
-        root, validators["conflict.schema.json"], sources, principles, valid_triggers, reference_date, control_owners, errors
+        root, validators["conflict.schema.json"], sources, principles, valid_triggers, hierarchy, reference_date, control_owners, errors
     )
+    for record_id in sorted(set(principles) | set(conflicts)):
+        if record_id in control_owners:
+            errors.append(f"[{record_id}] A control or safeguard id must not reuse a principle or conflict id")
     overlays = _compile_overlays(root, validators["overlay.schema.json"], principles, conflicts, hierarchy, reference_date, errors)
 
+    actor_roles = list(validators["principle.schema.json"].schema["$defs"]["actorRole"]["enum"])
     graph = Graph(
         sources=sources,
         principles=principles,
@@ -558,6 +601,7 @@ def compile_workspace(root: Path, reference_date: dt.date, deterministic: bool =
         hierarchy=hierarchy,
         triggers=valid_triggers,
         metrics=valid_metrics,
+        actor_roles=set(actor_roles),
     )
     eval_results = run_evals(root, validators["eval.schema.json"], graph, overlays, reference_date, errors)
 
@@ -574,6 +618,7 @@ def compile_workspace(root: Path, reference_date: dt.date, deterministic: bool =
             "evals": len(eval_results),
         },
         "taxonomy": {
+            "actor_roles": actor_roles,
             "triggers": triggers_doc.get("triggers", []),
             "jurisdictions": hierarchy,
             "metrics": metrics_doc.get("metrics", []),

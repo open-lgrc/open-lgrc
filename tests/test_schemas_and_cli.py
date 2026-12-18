@@ -118,4 +118,4 @@ def test_diff_reports_all_jurisdictions_against_an_empty_base(tmp_path):
 
     report, errors = impacted_between(repo, base, head, REF_DATE)
     assert not errors, errors
-    assert set(report["impacted_jurisdictions"]) >= {"EEA", "UK", "IL", "US"}
+    assert set(report["impacted_jurisdictions"]) >= {"EEA", "GB", "IL", "US"}

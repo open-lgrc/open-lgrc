@@ -63,6 +63,10 @@ blocs:
     - "SI"
     - "ES"
     - "SE"
+# Non-ISO codes accepted on input and mapped to ISO 3166-1. Library records must use the ISO code.
+aliases:
+  "UK": "GB"
+  "EL": "GR"
 federal_prefixes:
   - "US"
   - "CA"

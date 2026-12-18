@@ -232,3 +232,53 @@ def test_unknown_trigger_in_eval_is_rejected(workspace):
     write_yaml(path, doc)
     errors = compile_errors(workspace)
     assert any("Unknown trigger" in e and "personal_data_collection" in e for e in errors), errors
+
+
+def test_library_must_use_iso_codes_not_aliases(workspace):
+    path = workspace / "library/principles/priv.data-minimization.yaml"
+    doc = read_yaml(path)
+    doc["applicability"]["jurisdictions"] = ["EEA", "UK"]
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "is an alias; use the ISO 3166-1 code 'GB'")
+
+
+def test_unknown_bloc_is_rejected(workspace):
+    path = workspace / "library/principles/priv.data-minimization.yaml"
+    doc = read_yaml(path)
+    doc["applicability"]["jurisdictions"] = ["EEA", "EUR"]
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "'EUR' is neither an ISO 3166 code")
+
+
+def test_every_control_must_state_whether_it_is_waivable(workspace):
+    path = workspace / "library/principles/priv.data-minimization.yaml"
+    doc = read_yaml(path)
+    doc["counsel"]["technological"][1].pop("waivable")
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "'waivable' is a required property")
+
+
+def test_safeguard_cannot_have_two_definitions_in_one_conflict(workspace):
+    path = workspace / "library/conflicts/conflict.priv-vs-ai-bias.yaml"
+    doc = read_yaml(path)
+    clone = dict(doc["resolution_paths"][0]["required_safeguards"][0])
+    clone["safeguard"] = "A different safeguard text under the same id."
+    doc["resolution_paths"][1]["required_safeguards"].append(clone)
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "is defined differently in another resolution path")
+
+
+def test_control_id_cannot_reuse_a_principle_id(workspace):
+    path = workspace / "library/principles/priv.il-sensitive-minimization.yaml"
+    doc = read_yaml(path)
+    doc["counsel"]["technological"][0]["control_id"] = "priv.data-minimization"
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "must not reuse a principle or conflict id")
+
+
+def test_overlay_must_use_iso_country_codes(workspace):
+    path = workspace / "examples/overlays/org-overlay.example.yaml"
+    doc = read_yaml(path)
+    doc["active_jurisdictions"].append("UK")
+    write_yaml(path, doc)
+    assert_fails_with(workspace, "'UK' is an alias; use the ISO 3166-1 code 'GB'")

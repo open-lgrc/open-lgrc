@@ -3,10 +3,10 @@ org_name: "Acme AI SaaS Ltd."
 upstream_version: "v0.1.0"
 release_channel: "stable"
 
-active_jurisdictions: ["DE", "IL", "US-CA", "UK"]
+active_jurisdictions: ["DE", "IL", "US-CA", "GB"]
 jurisdiction_nexus:
   corporate_establishment: ["IL", "US-CA"]
-  customer_markets: ["DE", "IL", "US-CA", "UK"]
+  customer_markets: ["DE", "IL", "US-CA", "GB"]
   compute_regions: ["DE"]
 
 data_flows:
@@ -33,7 +33,7 @@ systems:
     actor_roles: ["controller", "exporter", "vendor_supplier"]
     jurisdiction_nexus:
       corporate_establishment: ["US-CA", "IL"]
-      customer_markets: ["DE", "US-CA", "UK"]
+      customer_markets: ["DE", "US-CA", "GB"]
       compute_regions: ["DE"]
 
 industry_sectors: ["b2b_saas", "hr_tech"]
@@ -81,7 +81,7 @@ escalation_contacts:
 approved_exceptions:
   - principle_id: "priv.data-minimization"
     control_id: "priv.min.retention-ttl"
-    approved_for_uuid: "37b5026f-ff14-56ab-9dcd-13e6c5a198ab"
+    approved_for_uuid: "959df310-fe30-5278-88c7-233d33eb00de"
     rationale: "Legacy audit-log archive requires 180-day migration window before automated 90-day TTL cutover."
     compensating_controls:
       - "Encrypted at rest with restricted IAM break-glass access and weekly access review."

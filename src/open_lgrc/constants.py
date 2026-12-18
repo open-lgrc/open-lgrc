@@ -32,6 +32,12 @@ DOMAIN_PREFIXES = {
 }
 
 APPETITES = ("conservative", "balanced", "pragmatic")
+AI_RISK_TIERS = ("prohibited", "high", "limited", "minimal", "gpai")
+
+# ISO 3166-1 alpha-2 country codes, optionally with an ISO 3166-2 subdivision (US-CA, GB-SCT, ES-A).
+COUNTRY_CODE_RE = re.compile(r"[A-Z]{2}(-[A-Z0-9]{1,3})?")
+# Codes a library record may scope itself to: a country or subdivision, a bloc from the taxonomy, or GLOBAL.
+SCOPE_CODE_RE = re.compile(r"(?:[A-Z]{2,6}(-[A-Z0-9]{1,3})?|GLOBAL)")
 APPETITE_RANK = {"conservative": 0, "balanced": 1, "pragmatic": 2}
 RANK_TO_APPETITE = {rank: name for name, rank in APPETITE_RANK.items()}
 

@@ -34,11 +34,13 @@ def _validate(validator: Draft202012Validator, doc: Any, label: str, errors: lis
 def check_assertions(eval_id: str, assertions: dict[str, Any], result: dict[str, Any], graph: Graph, errors: list[str]) -> None:
     matched = set(result["matched_principles"])
     unknown = {u["principle_id"] for u in result["unknown_threshold_principles"]}
+    unknown_nexus = {u["principle_id"] for u in result["unknown_nexus_principles"]}
     conflicts = {c["conflict_id"] for c in result["matched_conflicts"]}
     modes = set(result["matched_resolution_modes"])
 
     expected_p = set(assertions["expected_principles"])
     expected_u = set(assertions.get("expected_unknown_threshold_principles", []))
+    expected_n = set(assertions.get("expected_unknown_nexus_principles", []))
     expected_c = set(assertions.get("expected_conflicts", []))
     expected_m = set(assertions.get("expected_resolution_modes", []))
 
@@ -47,6 +49,8 @@ def check_assertions(eval_id: str, assertions: dict[str, Any], result: dict[str,
             errors.append(f"[{eval_id}] Missing expected_principles: {sorted(expected_p - matched)}")
         if not expected_u <= unknown:
             errors.append(f"[{eval_id}] Missing expected_unknown_threshold_principles: {sorted(expected_u - unknown)}")
+        if not expected_n <= unknown_nexus:
+            errors.append(f"[{eval_id}] Missing expected_unknown_nexus_principles: {sorted(expected_n - unknown_nexus)}")
         if not expected_c <= conflicts:
             errors.append(f"[{eval_id}] Missing expected_conflicts: {sorted(expected_c - conflicts)}")
         if not expected_m <= modes:
@@ -56,6 +60,8 @@ def check_assertions(eval_id: str, assertions: dict[str, Any], result: dict[str,
             errors.append(f"[{eval_id}] Exact principle mismatch: got={sorted(matched)} expected={sorted(expected_p)}")
         if "expected_unknown_threshold_principles" in assertions and unknown != expected_u:
             errors.append(f"[{eval_id}] Exact unknown-threshold mismatch: got={sorted(unknown)} expected={sorted(expected_u)}")
+        if "expected_unknown_nexus_principles" in assertions and unknown_nexus != expected_n:
+            errors.append(f"[{eval_id}] Exact unknown-nexus mismatch: got={sorted(unknown_nexus)} expected={sorted(expected_n)}")
         if conflicts != expected_c:
             errors.append(f"[{eval_id}] Exact conflict mismatch: got={sorted(conflicts)} expected={sorted(expected_c)}")
         if modes != expected_m:
@@ -125,6 +131,7 @@ def run_evals(
                 "id": eval_id,
                 "matched_principles": result["matched_principles"],
                 "unknown_threshold_principles": {u["principle_id"]: u["missing_metrics"] for u in result["unknown_threshold_principles"]},
+                "unknown_nexus_principles": {u["principle_id"]: u["missing_nexus"] for u in result["unknown_nexus_principles"]},
                 "matched_conflicts": [c["conflict_id"] for c in result["matched_conflicts"]],
                 "matched_resolution_modes": result["matched_resolution_modes"],
                 "waived_controls": result["waived_controls"],

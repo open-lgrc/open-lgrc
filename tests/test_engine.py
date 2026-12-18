@@ -72,11 +72,129 @@ def test_conservative_privacy_appetite_holds_and_escalates(graph, overlay):
 
 
 def test_balanced_appetite_selects_the_art_10_5_carveout(graph, overlay):
+    balanced_org = json.loads(json.dumps(overlay))
+    balanced_org["domain_overrides"]["privacy"] = "balanced"
     ctx = hr_context()
     ctx["domain_overrides"] = {"privacy": "balanced", "ai-governance": "balanced"}
-    result = evaluate(graph, ctx, overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
+    result = evaluate(graph, ctx, overlay=balanced_org, system_id="hr-screening-ai", default_as_of=REF_DATE)
     assert result["matched_conflicts"][0]["selected_paths"] == ["eea-high-risk-art10-5-carveout"]
     assert result["matched_resolution_modes"] == ["synthesized_carveout"]
+
+
+def test_context_cannot_loosen_the_organizations_declared_appetite(graph, overlay):
+    # The overlay declares privacy: conservative. A caller asking for balanced must not get a looser answer.
+    ctx = hr_context()
+    ctx["domain_overrides"] = {"privacy": "pragmatic", "ai-governance": "pragmatic"}
+    ctx["risk_appetite"] = "pragmatic"
+    result = evaluate(graph, ctx, overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
+    assert result["effective_appetites"]["privacy"] == "conservative"
+    assert result["matched_conflicts"][0]["effective_appetite"] == "conservative"
+    assert result["escalation_required"] is True
+
+
+def test_default_appetite_is_conservative(graph):
+    ctx = hr_context()
+    ctx.pop("risk_appetite")
+    ctx.pop("domain_overrides")
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert set(result["effective_appetites"].values()) == {"conservative"}
+
+
+def test_missing_nexus_is_undetermined_not_dropped(graph):
+    ctx = {"jurisdictions": ["DE"], "actor_roles": ["controller"], "triggers": ["personal_data_collection"], "risk_appetite": "balanced"}
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert result["matched_principles"] == []
+    assert result["unknown_nexus_principles"] == [
+        {"principle_id": "priv.data-minimization", "missing_nexus": ["corporate_establishment", "customer_markets"]}
+    ]
+    assert result["needs_more_information"] is True
+
+
+def test_partial_nexus_still_reports_the_missing_kinds(graph):
+    ctx = {
+        "jurisdictions": ["DE"],
+        "jurisdiction_nexus": {"compute_regions": ["DE"]},
+        "actor_roles": ["controller"],
+        "triggers": ["personal_data_collection"],
+    }
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert [u["principle_id"] for u in result["unknown_nexus_principles"]] == ["priv.data-minimization"]
+
+
+def test_supplied_nexus_outside_scope_is_not_applicable(graph):
+    ctx = {
+        "jurisdictions": ["DE"],
+        "jurisdiction_nexus": {"corporate_establishment": ["US"], "customer_markets": ["US"], "compute_regions": ["DE"]},
+        "actor_roles": ["controller"],
+        "triggers": ["personal_data_collection"],
+    }
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert result["unknown_nexus_principles"] == []
+    assert "priv.data-minimization" not in result["matched_principles"]
+
+
+def test_potential_conflict_is_flagged_when_a_party_is_undetermined(graph, overlay):
+    ctx = hr_context()
+    ctx.pop("jurisdiction_nexus")
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)  # no overlay system: nexus unknown
+    assert result["matched_conflicts"] == []
+    assert result["potential_conflicts"] == ["conflict.priv-vs-ai-bias"]
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), True, "150", -5])
+def test_metric_values_must_be_finite_numbers_within_range(graph, bad):
+    ctx = read_yaml(ROOT / "evals/eval.unknown-threshold-and-sanctions.yaml")["system_context"]
+    ctx["metrics"] = {"authorized_users_count": bad}
+    with pytest.raises(ContextError):
+        evaluate(graph, ctx, default_as_of=REF_DATE)
+
+
+def test_uk_alias_is_read_as_gb_with_a_notice(graph):
+    base = {
+        "jurisdictions": ["GB"],
+        "jurisdiction_nexus": {"corporate_establishment": ["GB"], "customer_markets": ["GB"]},
+        "actor_roles": ["controller"],
+        "triggers": ["personal_data_collection"],
+    }
+    iso = evaluate(graph, base, default_as_of=REF_DATE)
+    alias = evaluate(graph, json.loads(json.dumps(base).replace('"GB"', '"UK"')), default_as_of=REF_DATE)
+    assert iso["matched_principles"] == alias["matched_principles"] == ["priv.data-minimization"]
+    assert any("'UK' was read as 'GB'" in n for n in alias["jurisdiction_notices"])
+
+
+def test_uncovered_jurisdiction_is_flagged(graph):
+    ctx = {"jurisdictions": ["JP"], "actor_roles": ["controller"], "triggers": ["personal_data_collection"]}
+    result = evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert result["matched_principles"] == []
+    assert any("No principle in this graph is scoped to JP" in n for n in result["jurisdiction_notices"])
+
+
+@pytest.mark.parametrize("code", ["DE\n", "de", "DEU", "", "U-K"])
+def test_malformed_jurisdiction_codes_are_refused(graph, code):
+    ctx = {"jurisdictions": [code], "actor_roles": ["controller"], "triggers": ["personal_data_collection"]}
+    with pytest.raises(ContextError):
+        evaluate(graph, ctx, default_as_of=REF_DATE)
+
+
+def test_unknown_actor_role_is_refused(graph):
+    ctx = hr_context()
+    ctx["actor_roles"] = ["data_controller"]
+    with pytest.raises(ContextError) as info:
+        evaluate(graph, ctx, default_as_of=REF_DATE)
+    assert "controller" in str(info.value)
+
+
+def test_late_evaluation_warns_about_overdue_reviews(graph, overlay):
+    ctx = hr_context()
+    ctx["as_of_date"] = "2027-06-01"
+    result = evaluate(graph, ctx, overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
+    assert any("ai.bias-monitoring" in w and "review was due" in w for w in result["review_warnings"])
+
+
+def test_every_matched_principle_carries_its_review_status(graph, overlay):
+    result = evaluate(graph, hr_context(), overlay=overlay, system_id="hr-screening-ai", default_as_of=REF_DATE)
+    assert set(result["principle_review"]) == set(result["matched_principles"])
+    assert all(r["verified"] is False and r["review_method"] is None for r in result["principle_review"].values())
 
 
 def test_expired_exception_is_not_applied_at_runtime(graph, overlay):
