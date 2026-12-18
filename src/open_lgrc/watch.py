@@ -765,6 +765,19 @@ def _refuse_dtd(*_args: Any) -> None:
 _XML_DECLARED_ENCODING_RE = re.compile(rb"""\A(?:\xef\xbb\xbf)?<\?xml\s[^>]*?\bencoding\s*=\s*(["'])([^"'>]{0,100})\1""")
 
 
+def _codec_message(exc: BaseException) -> str:
+    """Return the codec's own message, so the report is the same on every supported Python version.
+
+    Before Python 3.12, an error raised inside a codec was replaced by a copy of the same type that
+    reads "decoding with 'x' codec failed (Type: message)", with the original as its cause. From 3.12
+    the original is kept and a note is added instead.
+    """
+    cause = exc.__cause__
+    if cause is not None and type(cause) is type(exc) and str(exc).endswith(f" ({type(cause).__name__}: {cause})"):
+        return str(cause)
+    return str(exc)
+
+
 def _unreadable_xml(body: bytes, exc: Exception) -> str:
     """Say why expat could not decode ``body``.
 
@@ -775,11 +788,11 @@ def _unreadable_xml(body: bytes, exc: Exception) -> str:
     """
     match = _XML_DECLARED_ENCODING_RE.match(body)
     if match is None:
-        return f"the XML cannot be read: {exc}"
+        return f"the XML cannot be read: {_codec_message(exc)}"
     label = ascii(match.group(2).decode("latin-1"))
     if isinstance(exc, LookupError):
         return f"the XML declaration names the encoding {label}, which is not a known text encoding"
-    return f"the XML declaration names the encoding {label}, which cannot be read: {exc}"
+    return f"the XML declaration names the encoding {label}, which cannot be read: {_codec_message(exc)}"
 
 
 def _parse_xml(body: bytes) -> ElementTree.Element:
