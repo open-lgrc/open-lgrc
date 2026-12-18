@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 
 import pytest
@@ -8,6 +9,7 @@ from jsonschema import Draft202012Validator
 
 from conftest import ROOT, read_yaml
 from open_lgrc import cli
+from open_lgrc.compiler import make_validator
 from open_lgrc.constants import DOMAINS, SCHEMA_VERSION
 from open_lgrc.diff import RevisionError, export_revision
 
@@ -89,6 +91,82 @@ def test_scaffolded_principle_cannot_pass_validation_until_completed(workspace, 
     assert cli.main(["validate", "--root", str(workspace)]) == 1
     out = capsys.readouterr().out
     assert "Unfinished placeholder (TODO)" in out
+
+
+def _source_validator():
+    return make_validator(ROOT / "schemas", "source.schema.json")
+
+
+def _with_url(url: str) -> dict:
+    """A minimal valid source card whose canonical_url is ``url``."""
+    return {
+        "id": "test.url.2020",
+        "type": "legislation",
+        "authority_level": "binding",
+        "issuer": "Test issuer",
+        "jurisdiction": "DE",
+        "title": "A source for the URL tests",
+        "canonical_url": url,
+        "effective_from": "2020-01-01",
+        "status": "in_force",
+        "watch_feed": {"feed_type": "manual", "check_cadence_days": 90, "last_checked": "2026-12-15"},
+        "verification": {"verified_by": "@octocat", "verified_at": "2026-12-15", "method": "ai_assisted_draft"},
+    }
+
+
+def _source_urls(doc: dict):
+    yield doc.get("canonical_url")
+    for language in doc.get("languages", []):
+        yield language.get("url")
+    yield (doc.get("watch_feed") or {}).get("url")
+    yield (doc.get("verification") or {}).get("archive_url")
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng",
+        "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046",
+        "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32016R0679#d1e1489-1-1",
+        "https://example.org:8443/a%20b/c~d_e.f?x=[1]&y=(2)*3+4,5;6=7!@'$",
+        "https://example.org",
+    ],
+)
+def test_https_urls_may_use_every_character_rfc_3986_allows(url):
+    assert not list(_source_validator().iter_errors(_with_url(url)))
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org/a|b",
+        'https://example.org/"quoted"',
+        "https://example.org/<tag>",
+        "https://example.org/{x}",
+        "https://example.org/a^b",
+        "https://example.org/a`b",
+        "https://example.org/a\\b",
+        "https://example.org/a b",
+        "https://example.org/café",
+        "https://example.org/%zz",
+        "https://example.org/a\tb",
+        "https://example.org/\n",  # Python's $ matches before a final line break; the pattern must not
+        "https://127.0.0.1/x",
+        "https://localhost/x",
+        "https://user@example.org/",
+        "http://example.org/",
+    ],
+)
+def test_https_urls_refuse_characters_rfc_3986_does_not_allow(url):
+    errors = list(_source_validator().iter_errors(_with_url(url)))
+    assert any(list(e.absolute_path) == ["canonical_url"] for e in errors), url
+
+
+def test_every_url_in_the_library_still_validates():
+    pattern = re.compile(load("source")["$defs"]["httpsUrl"]["pattern"])
+    urls = [(path.name, url) for path in sorted((ROOT / "library/sources").glob("*.yaml")) for url in _source_urls(read_yaml(path)) if url]
+    assert urls
+    assert [item for item in urls if not pattern.search(item[1])] == []
 
 
 def test_diff_refuses_non_sha_revisions(tmp_path):

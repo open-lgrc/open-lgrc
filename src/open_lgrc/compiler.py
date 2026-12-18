@@ -18,17 +18,18 @@ from jsonschema import Draft202012Validator, FormatChecker
 from .constants import (
     ACTIVE_SOURCE_STATUSES,
     COUNTRY_CODE_RE,
+    CURRENT_STATUS_SOURCE_TYPES,
     ENGINE_EXTENSIONS,
     JURISDICTION_GROUNDING_AUTHORITY,
     SCHEMA_VERSION,
     VOLATILITY_DAYS,
     Layout,
 )
-from .engine import Graph, conflict_safeguard_ids, principle_controls
+from .engine import THRESHOLD_OPS, Graph, conflict_safeguard_ids, is_finite_number, principle_controls
 from .evals import run_evals
 from .identity import canonicalize_conflict, canonicalize_principle, compute_uuidv5
 from .io import list_content_files, load_json, safe_load_document
-from .jurisdictions import EMPTY_HIERARCHY, expand_jurisdictions, jurisdiction_covered_by_source
+from .jurisdictions import EMPTY_HIERARCHY, expand_jurisdictions, jurisdiction_covered_by_source, normalize_alias
 from .placeholders import reject_placeholders
 from .security import check_no_symlinks, load_opa_capabilities, scan_opa_rule, scan_semgrep_rule
 
@@ -73,21 +74,46 @@ def parse_iso_date(value: Any, ctx: str, errors: list[str]) -> dt.date | None:
 
 
 def check_scope_codes(codes: list[str], hierarchy: dict[str, Any], label: str, errors: list[str], *, countries_only: bool = False) -> None:
-    """Reject codes that are malformed, unknown blocs, or aliases (records must use the ISO 3166-1 code)."""
+    """Reject codes that are malformed, unknown blocs, or aliases (records must use the ISO 3166-1 code).
+
+    An alias is refused on its own (UK) and as the country part of a subdivision (UK-SCT; use GB-SCT).
+    """
     aliases = hierarchy.get("aliases", {}) or {}
     blocs = hierarchy.get("blocs", {}) or {}
     wildcard = hierarchy.get("wildcard", "GLOBAL")
     for code in codes:
         if not isinstance(code, str):
             errors.append(f"[{label}] Jurisdiction code {code!r} must be a string")
-        elif code in aliases:
-            errors.append(f"[{label}] Jurisdiction code {code!r} is an alias; use the ISO 3166-1 code {aliases[code]!r}")
+        elif normalize_alias(code, aliases) != code:
+            standard = "ISO 3166-1" if code in aliases else "ISO 3166-2"
+            errors.append(f"[{label}] Jurisdiction code {code!r} is an alias; use the {standard} code {normalize_alias(code, aliases)!r}")
         elif COUNTRY_CODE_RE.fullmatch(code):
             continue
         elif countries_only:
             errors.append(f"[{label}] {code!r} is not an ISO 3166 country or subdivision code")
         elif code != wildcard and code not in blocs:
             errors.append(f"[{label}] {code!r} is neither an ISO 3166 code, a bloc defined in taxonomy/jurisdictions.yaml, nor {wildcard}")
+
+
+def check_thresholds(thresholds: list[dict[str, Any]], where: str, pid: str, valid_metrics: dict[str, dict[str, Any]], errors: list[str]) -> None:
+    """Every threshold names a metric of taxonomy/metrics.yaml, a known operator, and a finite value at or above the metric's minimum.
+
+    Used for the top-level thresholds and for the thresholds of each alternative group alike.
+    """
+    for index, threshold in enumerate(thresholds):
+        metric, op, value = threshold["metric"], threshold["op"], threshold["value"]
+        label = f"[{pid}] {where}[{index}]"
+        if op not in THRESHOLD_OPS:
+            errors.append(f"{label}: unknown threshold operator {op!r}; expected one of {sorted(THRESHOLD_OPS)}")
+        finite = is_finite_number(value)
+        if not finite:
+            errors.append(f"{label}: threshold value {value!r} for {metric!r} is not a finite number")
+        if metric not in valid_metrics:
+            errors.append(f"{label}: Unknown threshold metric {metric!r} (not in taxonomy/metrics.yaml)")
+            continue
+        minimum = valid_metrics[metric].get("minimum")
+        if finite and is_finite_number(minimum) and value < minimum:
+            errors.append(f"{label}: Threshold value {value} < metric minimum {minimum} for {metric!r}")
 
 
 def _review_due(lifecycle: dict[str, Any], label: str, errors: list[str]) -> dt.date | None:
@@ -157,6 +183,8 @@ def _load_taxonomies(
         for metric in metrics_doc["metrics"]:
             if metric["id"] in valid_metrics:
                 errors.append(f"[taxonomy/metrics.yaml] Duplicate metric id: {metric['id']}")
+            if metric.get("minimum") is not None and not is_finite_number(metric["minimum"]):
+                errors.append(f"[taxonomy/metrics.yaml] Metric {metric['id']!r}: minimum {metric['minimum']!r} is not a finite number")
             valid_metrics[metric["id"]] = metric
 
     return (
@@ -186,6 +214,11 @@ def _compile_sources(
         if path.stem != sid:
             errors.append(f"[{label}] File name must match the source id ({sid}.yaml)")
         check_scope_codes([doc["jurisdiction"]], hierarchy, label, errors)
+        if doc["status"] == "current" and doc["type"] not in CURRENT_STATUS_SOURCE_TYPES:
+            errors.append(
+                f"[{sid}] status 'current' is only for a guidance document or a standard (type 'guidance' or 'standard'), "
+                f"not type {doc['type']!r}; a text with force of law uses 'in_force' or 'amended'"
+            )
 
         parse_iso_date(doc["effective_from"], f"{sid}.effective_from", errors)
         if doc.get("sunset_date"):
@@ -277,14 +310,9 @@ def _compile_principles(
                 for trigger in block.get(key, []):
                     if trigger not in valid_triggers:
                         errors.append(f"[{pid}] Unknown trigger in applicability: {trigger!r}")
-        for threshold in app.get("thresholds", []):
-            metric = threshold["metric"]
-            if metric not in valid_metrics:
-                errors.append(f"[{pid}] Unknown threshold metric {metric!r} (not in taxonomy/metrics.yaml)")
-            else:
-                minimum = valid_metrics[metric].get("minimum")
-                if minimum is not None and threshold["value"] < minimum:
-                    errors.append(f"[{pid}] Threshold value {threshold['value']} < metric minimum {minimum} for {metric!r}")
+        check_thresholds(app.get("thresholds", []), "applicability.thresholds", pid, valid_metrics, errors)
+        for index, group in enumerate(app.get("any_of_groups", [])):
+            check_thresholds(group.get("thresholds", []), f"applicability.any_of_groups[{index}].thresholds", pid, valid_metrics, errors)
 
         mandated_anchor_hashes: dict[str, str] = {}
         grounding_jurisdictions: set[str] = set()
@@ -518,7 +546,9 @@ def _compile_overlays(
         expanded = expand_jurisdictions(doc["active_jurisdictions"], hierarchy)
         for bucket, codes in doc.get("jurisdiction_nexus", {}).items():
             for code in codes:
-                if code not in active and code not in expanded:
+                # A nexus code must be an active jurisdiction, something that contains one (the EU for DE),
+                # or a subdivision of one (DE-BY for DE): subdivisions roll up to their country.
+                if code not in expanded and not (expand_jurisdictions([code], hierarchy) & active):
                     errors.append(f"[{label}] jurisdiction_nexus.{bucket} contains '{code}' not present in active_jurisdictions {sorted(active)}")
 
         seen_systems: set[str] = set()
@@ -547,8 +577,11 @@ def _compile_overlays(
             if control_id not in controls:
                 errors.append(f"[{label}] approved_exception control_id '{control_id}' not owned by '{pid}'")
                 continue
-            if controls[control_id].get("waivable", True) is False:
-                errors.append(f"[{label}] Statutory floor violation: control '{control_id}' on '{pid}' has waivable=false and cannot be waived")
+            # No default: only an explicit `waivable: true` allows an exception (the schema requires the flag).
+            waivable = controls[control_id].get("waivable")
+            if waivable is not True:
+                stated = "waivable=false" if waivable is False else "no waivable: true"
+                errors.append(f"[{label}] Statutory floor violation: control '{control_id}' on '{pid}' has {stated} and cannot be waived")
             if exc["approved_for_uuid"] != principles[pid]["uuid"]:
                 errors.append(
                     f"[{label}] UUID-Exception Drift on '{pid}/{control_id}': approved_for_uuid={exc['approved_for_uuid']} "

@@ -278,15 +278,16 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "description": "Optional 2-level DNF alternative conjunctive prongs.",
+          "description": "Optional alternative groups. When present, conditions must hold and at least one group must hold as well. A group holds when its trigger lists hold and its own thresholds, if any, hold. Evaluated with three-valued logic: a group whose threshold metric is missing is unknown, not false.",
           "items": {
-            "$ref": "#/$defs/conditionBlock"
+            "$ref": "#/$defs/conditionGroup"
           }
         },
         "thresholds": {
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
+          "description": "Every threshold must hold, in addition to conditions and any_of_groups. A threshold whose metric the context does not supply is unknown, not false.",
           "items": {
             "$ref": "#/$defs/thresholdRule"
           }
@@ -745,6 +746,49 @@
         }
       }
     },
+    "conditionGroup": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "One alternative group of applicability.any_of_groups: trigger lists like a conditionBlock, plus optional thresholds that apply to this group only.",
+      "properties": {
+        "all_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "any_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "none_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/thresholdRule"
+          }
+        }
+      }
+    },
     "thresholdRule": {
       "type": "object",
       "required": [
@@ -770,7 +814,8 @@
           ]
         },
         "value": {
-          "type": "number"
+          "type": "number",
+          "description": "A finite number. The compiler refuses NaN and infinities, which JSON cannot express but YAML can (.nan, .inf)."
         }
       }
     },

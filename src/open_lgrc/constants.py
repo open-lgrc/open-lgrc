@@ -36,6 +36,11 @@ AI_RISK_TIERS = ("prohibited", "high", "limited", "minimal", "gpai")
 
 # ISO 3166-1 alpha-2 country codes, optionally with an ISO 3166-2 subdivision (US-CA, GB-SCT, ES-A).
 COUNTRY_CODE_RE = re.compile(r"[A-Z]{2}(-[A-Z0-9]{1,3})?")
+# An ISO 3166-2 subdivision code; group 1 is the country it belongs to (DE-BY -> DE).
+SUBDIVISION_CODE_RE = re.compile(r"([A-Z]{2})-[A-Z0-9]{1,3}")
+# A calendar date written YYYY-MM-DD with ASCII digits. Checked before date.fromisoformat, which
+# accepts other forms on Python 3.11 and later, so every supported Python reads the same dates.
+ISO_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 # Codes a library record may scope itself to: a country or subdivision, a bloc from the taxonomy, or GLOBAL.
 SCOPE_CODE_RE = re.compile(r"(?:[A-Z]{2,6}(-[A-Z0-9]{1,3})?|GLOBAL)")
 APPETITE_RANK = {"conservative": 0, "balanced": 1, "pragmatic": 2}
@@ -44,12 +49,27 @@ RANK_TO_APPETITE = {rank: name for name, rank in APPETITE_RANK.items()}
 # Review interval, in days, derived from a record's volatility when next_review_due is omitted.
 VOLATILITY_DAYS = {"high": 90, "medium": 180, "low": 365}
 
-ACTIVE_SOURCE_STATUSES = frozenset({"in_force", "amended"})
+# Source statuses that count as in force on a date between the source's effective date and its sunset date.
+# `current` is the current version of a guidance document or standard that has no force of law of its own.
+ACTIVE_SOURCE_STATUSES = frozenset({"in_force", "amended", "current"})
+
+# Source statuses that can make a principle apply on a later date (see `upcoming_principles`).
+# `enacted` is a text that has been adopted but is not yet in force.
+UPCOMING_SOURCE_STATUSES = ACTIVE_SOURCE_STATUSES | {"enacted"}
+
+# Source types that may carry the status `current`. Legislation, regulations and case law use
+# `in_force` or `amended` instead.
+CURRENT_STATUS_SOURCE_TYPES = frozenset({"guidance", "standard"})
 
 # Authority levels that can ground a legal obligation in a specific jurisdiction.
 # Voluntary standards and best practices can support a principle but cannot, on their own,
 # establish that a jurisdiction's law requires it.
 JURISDICTION_GROUNDING_AUTHORITY = frozenset({"binding", "persuasive"})
+
+# A grounding entry with one of these relations to a source with one of these authority levels is a
+# voluntary framework. It is relevant to a principle in every jurisdiction, whatever its own country.
+VOLUNTARY_RELATIONS = frozenset({"implements", "recommends"})
+VOLUNTARY_AUTHORITY = frozenset({"standard", "best_practice"})
 
 ENGINE_EXTENSIONS = {
     "opa_rego": (".rego",),

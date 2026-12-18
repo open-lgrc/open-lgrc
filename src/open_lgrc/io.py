@@ -46,18 +46,31 @@ def load_yaml(path: Path) -> Any:
     return load_yaml_text(path.read_text(encoding="utf-8"))
 
 
+def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in out:
+            raise DuplicateKeyError(f"duplicate JSON key {key!r}")
+        out[key] = value
+    return out
+
+
+def _no_constants(name: str) -> Any:
+    raise ValueError(f"{name} is not a JSON number; JSON (RFC 8259) has no NaN or infinity")
+
+
+def loads_json(text: str | bytes) -> Any:
+    """Parse JSON, rejecting duplicate object keys and the non-standard constants NaN and Infinity.
+
+    Python's json module accepts both by default. A repeated key would silently keep the last value
+    (see :func:`load_yaml`), and a NaN threshold compares false with everything.
+    """
+    return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
+
+
 def load_json(path: Path) -> Any:
-    """Load JSON, rejecting duplicate object keys for the same reason as :func:`load_yaml`."""
-
-    def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        out: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in out:
-                raise DuplicateKeyError(f"duplicate JSON key {key!r}")
-            out[key] = value
-        return out
-
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicates)
+    """Load JSON with :func:`loads_json`."""
+    return loads_json(path.read_text(encoding="utf-8"))
 
 
 def list_content_files(directory: Path, errors: list[str], label: str) -> list[Path]:

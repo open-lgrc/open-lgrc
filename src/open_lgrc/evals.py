@@ -1,9 +1,10 @@
 """Golden scenario evaluations.
 
 Each eval describes a realistic situation and pins the exact expected outcome: which principles
-match, which are undetermined for missing metrics, which conflicts fire and how they resolve,
-which controls are required or waived, and whether escalation is required. Evals run on every
-build, so a change to the library that alters a legal outcome cannot slip through unnoticed.
+match, which are undetermined for missing metrics, which take effect later, which conflicts fire
+and how they resolve, which controls are required or waived, and whether escalation is required.
+Evals run on every build, so a change to the library that alters a legal outcome cannot slip
+through unnoticed.
 """
 
 from __future__ import annotations
@@ -29,6 +30,11 @@ def _validate(validator: Draft202012Validator, doc: Any, label: str, errors: lis
         location = ".".join(str(p) for p in err.absolute_path) or "<root>"
         errors.append(f"[{label}] Schema error at {location}: {err.message}")
     return not found
+
+
+def _dated(pairs: set[tuple[str, str]]) -> list[str]:
+    """Sorted "id from YYYY-MM-DD" labels for (id, applies_from) pairs."""
+    return [f"{record_id} from {date}" for record_id, date in sorted(pairs)]
 
 
 def check_assertions(eval_id: str, assertions: dict[str, Any], result: dict[str, Any], graph: Graph, errors: list[str]) -> None:
@@ -66,6 +72,20 @@ def check_assertions(eval_id: str, assertions: dict[str, Any], result: dict[str,
             errors.append(f"[{eval_id}] Exact conflict mismatch: got={sorted(conflicts)} expected={sorted(expected_c)}")
         if modes != expected_m:
             errors.append(f"[{eval_id}] Exact resolution_mode mismatch: got={sorted(modes)} expected={sorted(expected_m)}")
+
+    for key, field, label in (
+        ("expected_upcoming_principles", "principle_id", "upcoming principle"),
+        ("expected_upcoming_conflicts", "conflict_id", "upcoming conflict"),
+    ):
+        if key not in assertions:
+            continue
+        got = {(item[field], item["applies_from"]) for item in result[key.removeprefix("expected_")]}
+        expected = {(item[field], item["applies_from"]) for item in assertions[key]}
+        if assertions.get("allow_additional_matches", False):
+            if not expected <= got:
+                errors.append(f"[{eval_id}] Missing {key}: {_dated(expected - got)}")
+        elif got != expected:
+            errors.append(f"[{eval_id}] Exact {label} mismatch: got={_dated(got)} expected={_dated(expected)}")
 
     must = set(assertions.get("must_include_control_ids", []))
     if not must <= set(result["required_controls"]):

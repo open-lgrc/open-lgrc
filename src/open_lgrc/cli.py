@@ -20,11 +20,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from . import __version__
 from .compiler import compile_workspace
 from .constants import Layout
-from .engine import ContextError, Graph, evaluate
-from .io import load_json, load_yaml
+from .engine import ContextError, Graph, evaluate, parse_iso_date
+from .io import load_json, load_yaml, loads_json
+
+# The sections every compiled graph has. A file without them is not a graph `lgrc build` wrote.
+GRAPH_SECTIONS = ("taxonomy", "sources", "principles", "conflicts")
 
 
 def _today() -> dt.date:
@@ -35,7 +40,13 @@ def _today() -> dt.date:
 
 
 def _parse_date(value: str | None) -> dt.date | None:
-    return dt.date.fromisoformat(value) if value else None
+    """A YYYY-MM-DD option value, or None when it is not given. Any other form is refused."""
+    if not value:
+        return None
+    parsed = parse_iso_date(value)
+    if parsed is None:
+        raise ValueError(f"invalid date {value!r}; expected YYYY-MM-DD")
+    return parsed
 
 
 def _committed_reference_date(root: Path) -> dt.date | None:
@@ -43,19 +54,33 @@ def _committed_reference_date(root: Path) -> dt.date | None:
     if not graph_path.is_file():
         return None
     try:
-        return dt.date.fromisoformat(load_json(graph_path)["reference_date"])
-    except (KeyError, ValueError):
+        return parse_iso_date(load_json(graph_path)["reference_date"])
+    except (OSError, KeyError, TypeError, ValueError):
         return None
 
 
 def render_graph(compiled: dict[str, Any]) -> str:
-    return json.dumps(compiled, indent=2, sort_keys=False, ensure_ascii=False) + "\n"
+    """The compiled graph as `lgrc build` writes it. A NaN or infinite number raises ValueError: JSON has neither."""
+    return json.dumps(compiled, indent=2, sort_keys=False, ensure_ascii=False, allow_nan=False) + "\n"
+
+
+def _render_or_report(compiled: dict[str, Any]) -> str | None:
+    try:
+        return render_graph(compiled)
+    except ValueError as exc:
+        print(f"FAILED: the compiled graph cannot be written as JSON ({exc}); a number in the workspace is NaN or infinite.")
+        return None
 
 
 def _print_errors(errors: list[str]) -> None:
     print(f"FAILED with {len(errors)} error(s):")
     for error in errors:
         print(f"  - {error}")
+
+
+def _fail(message: str) -> int:
+    print(f"FAILED: {message}", file=sys.stderr)
+    return 2
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -81,9 +106,12 @@ def cmd_build(args: argparse.Namespace) -> int:
     if errors:
         _print_errors(errors)
         return 1
+    rendered = _render_or_report(compiled)
+    if rendered is None:
+        return 1
     out = Path(args.output) if args.output else root / Layout.DIST_GRAPH
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render_graph(compiled), encoding="utf-8")
+    out.write_text(rendered, encoding="utf-8")
     for pid, principle in sorted(compiled["principles"].items()):
         print(f"  {pid} -> {principle['uuid']}")
     print(f"Compiled graph written to {out} (reference date {reference}).")
@@ -101,7 +129,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     if errors:
         _print_errors(errors)
         return 1
-    if out.read_text(encoding="utf-8") != render_graph(compiled):
+    rendered = _render_or_report(compiled)
+    if rendered is None:
+        return 1
+    if out.read_text(encoding="utf-8") != rendered:
         print(f"FAILED: {out} is out of date. Run `lgrc build --reference-date {reference}` and commit the result.")
         return 1
     print(f"OK: {out} is byte-for-byte up to date (reference date {reference}).")
@@ -109,24 +140,57 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 
 def load_graph(path: Path) -> Graph:
+    """Read a compiled graph with the SHA-256 digest of the bytes read.
+
+    Raises OSError when the file cannot be read, and ValueError when it is not a compiled graph:
+    invalid JSON, a repeated key, NaN or Infinity (which JSON does not have), or a missing section.
+    """
     raw = path.read_bytes()
-    compiled = json.loads(raw)
+    compiled = loads_json(raw)
+    if not isinstance(compiled, dict):
+        raise ValueError("expected a JSON object")
+    for section in GRAPH_SECTIONS:
+        if not isinstance(compiled.get(section), dict):
+            raise ValueError(f"the {section!r} section is missing or is not an object")
     return Graph.from_compiled(compiled, digest=f"sha256:{hashlib.sha256(raw).hexdigest()}")
 
 
+def _read_yaml_file(path: Path, what: str) -> tuple[Any, str | None]:
+    """(document, None), or (None, a message) when the file cannot be read or parsed."""
+    try:
+        return load_yaml(path), None
+    except OSError as exc:
+        return None, f"cannot read the {what} file {path}: {exc.strerror or exc}"
+    except (yaml.YAMLError, ValueError) as exc:  # ValueError covers duplicate keys and invalid UTF-8
+        return None, f"the {what} file {path} is not valid YAML: {exc}"
+
+
 def cmd_evaluate(args: argparse.Namespace) -> int:
-    graph = load_graph(Path(args.graph))
-    context_doc = load_yaml(Path(args.context))
+    """Evaluate a context file. Every failure ends in a message and exit code 2, never a traceback."""
+    try:
+        graph = load_graph(Path(args.graph))
+    except OSError as exc:
+        return _fail(f"cannot read the graph {args.graph}: {exc.strerror or exc}")
+    except ValueError as exc:
+        return _fail(f"{args.graph} is not a compiled Open LGRC graph: {exc}. Run `lgrc build` to make one.")
+    context_doc, error = _read_yaml_file(Path(args.context), "context")
+    if error:
+        return _fail(error)
     context = context_doc.get("system_context", context_doc) if isinstance(context_doc, dict) else None
     if not isinstance(context, dict):
-        print("FAILED: the context file must be a mapping (or an eval file with system_context)", file=sys.stderr)
-        return 2
-    overlay = load_yaml(Path(args.overlay)) if args.overlay else None
+        return _fail("the context file must be a mapping (or an eval file with system_context)")
+    overlay = None
+    if args.overlay:
+        overlay, error = _read_yaml_file(Path(args.overlay), "overlay")
+        if error:
+            return _fail(error)
     try:
         result = evaluate(graph, context, overlay=overlay, system_id=args.system_id)
     except ContextError as exc:
         print(json.dumps({"error": "invalid_context", "problems": exc.problems}, indent=2), file=sys.stderr)
         return 2
+    except Exception as exc:  # noqa: BLE001 - the last guard: a malformed graph ends in a message, not a traceback
+        return _fail(f"the graph could not be evaluated ({type(exc).__name__}: {exc}). Rebuild it with `lgrc build`.")
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 

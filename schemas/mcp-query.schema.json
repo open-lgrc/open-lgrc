@@ -549,6 +549,7 @@
         "sources_used": {
           "type": "array",
           "uniqueItems": true,
+          "description": "The sources of the citations, plus the sources the matched conflicts cite. translation_notices, source_drift_warnings and the source lines of review_warnings cover these sources.",
           "items": {
             "type": "string",
             "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
@@ -556,6 +557,7 @@
         },
         "citations": {
           "type": "array",
+          "description": "For each matched principle, its grounding entries that are relevant to the codes that matched it: sources scoped to GLOBAL or to one of those codes, its country or a bloc that contains it, and voluntary frameworks it implements or recommends. When none is relevant, all of its entries, with a jurisdiction notice.",
           "items": {
             "type": "object",
             "required": [
@@ -596,7 +598,7 @@
           "propertyNames": {
             "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
           },
-          "description": "Review status of every matched or undetermined principle. Only verified=true records have had a qualified legal review.",
+          "description": "Review status of every matched, undetermined or upcoming principle. Only verified=true records have had a qualified legal review.",
           "additionalProperties": {
             "type": "object",
             "required": [
@@ -680,7 +682,36 @@
         },
         "needs_more_information": {
           "type": "boolean",
-          "description": "True when some principle is undetermined for a missing metric or nexus."
+          "description": "True when some principle is undetermined for a missing metric or nexus on the evaluation date. Upcoming principles carry their own needs_more_information and do not set this one."
+        },
+        "upcoming_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Principles that pass every applicability check except the in-force check, because their relevant grounding takes effect after the evaluation date, sorted by principle_id. They are not matched, add no controls and never affect escalation. needs_more_information is true when the principle's thresholds or nexus are undetermined.",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "applies_from",
+              "needs_more_information"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The earliest date after the evaluation date on which one of the grounding entries the in-force check uses takes effect."
+              },
+              "needs_more_information": {
+                "type": "boolean"
+              }
+            }
+          }
         },
         "potential_conflicts": {
           "type": "array",
@@ -690,6 +721,31 @@
             "pattern": "^conflict\\.[a-z0-9-]+$"
           },
           "description": "Conflicts that would be active if the undetermined principles turn out to apply."
+        },
+        "upcoming_conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Conflicts whose trigger guard holds and whose principles are all matched or upcoming, with at least one upcoming, sorted by conflict_id. They are not resolved, add no safeguards and never affect escalation.",
+          "items": {
+            "type": "object",
+            "required": [
+              "conflict_id",
+              "applies_from"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "conflict_id": {
+                "type": "string",
+                "pattern": "^conflict\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The latest applies_from among the conflict's upcoming principles."
+              }
+            }
+          }
         },
         "effective_appetites": {
           "type": "object",
@@ -751,7 +807,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Codes normalized to ISO 3166-1 and jurisdictions the graph does not cover."
+          "description": "Codes normalized to ISO 3166, jurisdictions the graph does not cover, and principles none of whose sources is scoped to the codes that matched them."
         },
         "review_warnings": {
           "type": "array",

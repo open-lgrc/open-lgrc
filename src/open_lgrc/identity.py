@@ -8,7 +8,8 @@ controls and policy checks. It also folds in
 
 So editing a hook rule, or a change in the cited legal text, rotates the UUID. Organizations pin
 exceptions to that UUID, which makes a silent change of the underlying rule visible as drift.
-Set-like lists are sorted first, so reordering them never changes the identity.
+Set-like lists are sorted first, so reordering them never changes the identity. That includes the
+alternative groups of ``applicability.any_of_groups`` and the thresholds inside each group.
 """
 
 from __future__ import annotations
@@ -25,6 +26,19 @@ def canonicalize_condition_block(block: dict[str, Any]) -> dict[str, Any]:
     return {key: sorted(block[key]) for key in ("all_of", "any_of", "none_of") if key in block}
 
 
+def canonicalize_thresholds(thresholds: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Threshold rules in a fixed order, so reordering them never changes an identity."""
+    return sorted(thresholds, key=lambda t: (t["metric"], t["op"], t["value"]))
+
+
+def canonicalize_condition_group(group: dict[str, Any]) -> dict[str, Any]:
+    """An alternative group of ``any_of_groups``: its trigger lists and its own thresholds, each sorted."""
+    canonical = canonicalize_condition_block(group)
+    if "thresholds" in group:
+        canonical["thresholds"] = canonicalize_thresholds(group["thresholds"])
+    return canonical
+
+
 def canonicalize_principle(
     doc: dict[str, Any],
     rule_hashes: dict[str, str],
@@ -36,10 +50,10 @@ def canonicalize_principle(
             app[key] = sorted(app[key])
     app["conditions"] = canonicalize_condition_block(app["conditions"])
     if "any_of_groups" in app:
-        groups = [canonicalize_condition_block(g) for g in app["any_of_groups"]]
+        groups = [canonicalize_condition_group(g) for g in app["any_of_groups"]]
         app["any_of_groups"] = sorted(groups, key=lambda g: json.dumps(g, sort_keys=True))
     if "thresholds" in app:
-        app["thresholds"] = sorted(app["thresholds"], key=lambda t: (t["metric"], t["op"], t["value"]))
+        app["thresholds"] = canonicalize_thresholds(app["thresholds"])
 
     grounded = []
     for entry in doc["grounded_in"]:
@@ -55,7 +69,8 @@ def canonicalize_principle(
             for item in counsel[bucket]:
                 if "roles" in item:
                     item["roles"] = sorted(item["roles"])
-                item.setdefault("waivable", True)
+                # No default for `waivable`: the schema requires it, and a missing flag must never
+                # read as "waivable".
             counsel[bucket].sort(key=lambda c: c["control_id"])
 
     checks = []

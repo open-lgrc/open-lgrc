@@ -318,6 +318,54 @@
             "type": "string",
             "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
           }
+        },
+        "expected_upcoming_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Principles that pass every applicability check except the in-force check and take effect later, each with the date it applies from. Compared exactly with the result's upcoming_principles (principle_id and applies_from), or as a subset when allow_additional_matches is true. Not checked when omitted.",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "applies_from"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            }
+          }
+        },
+        "expected_upcoming_conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Conflicts whose principles are all matched or upcoming, with at least one upcoming, each with the date it applies from (the latest applies_from of its upcoming principles). Compared like expected_upcoming_principles.",
+          "items": {
+            "type": "object",
+            "required": [
+              "conflict_id",
+              "applies_from"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "conflict_id": {
+                "type": "string",
+                "pattern": "^conflict\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              }
+            }
+          }
         }
       }
     }
