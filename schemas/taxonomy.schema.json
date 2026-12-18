@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:taxonomy:0.1",
+  "title": "Open LGRC Shared Taxonomies",
+  "description": "Fail-closed Draft 2020-12 schema validating taxonomy/triggers.yaml, taxonomy/jurisdictions.yaml, and taxonomy/metrics.yaml.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/triggersTaxonomy"
+    },
+    {
+      "$ref": "#/$defs/jurisdictionsTaxonomy"
+    },
+    {
+      "$ref": "#/$defs/metricsTaxonomy"
+    }
+  ],
+  "$defs": {
+    "triggersTaxonomy": {
+      "type": "object",
+      "required": [
+        "triggers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "0.1",
+          "default": "0.1"
+        },
+        "triggers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "domain",
+              "description"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              },
+              "domain": {
+                "type": "string",
+                "enum": [
+                  "privacy",
+                  "ai-governance",
+                  "ip",
+                  "commercial",
+                  "corporate",
+                  "ethics-trade-sanctions"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 300
+              },
+              "synonyms": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 80
+                }
+              },
+              "positive_examples": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 160
+                }
+              },
+              "excludes": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 5,
+                  "maxLength": 160
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "jurisdictionsTaxonomy": {
+      "type": "object",
+      "required": [
+        "wildcard",
+        "blocs",
+        "federal_prefixes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "0.1",
+          "default": "0.1"
+        },
+        "wildcard": {
+          "type": "string",
+          "const": "GLOBAL"
+        },
+        "blocs": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[A-Z]{2,6}$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+            }
+          }
+        },
+        "federal_prefixes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          }
+        }
+      }
+    },
+    "metricsTaxonomy": {
+      "type": "object",
+      "required": [
+        "metrics"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "type": "string",
+          "const": "0.1",
+          "default": "0.1"
+        },
+        "metrics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "domain",
+              "unit",
+              "description"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              },
+              "domain": {
+                "type": "string",
+                "enum": [
+                  "privacy",
+                  "ai-governance",
+                  "ip",
+                  "commercial",
+                  "corporate",
+                  "ethics-trade-sanctions"
+                ]
+              },
+              "unit": {
+                "type": "string",
+                "enum": [
+                  "count",
+                  "eur",
+                  "usd",
+                  "nis",
+                  "flops",
+                  "percent",
+                  "multiple",
+                  "days"
+                ]
+              },
+              "description": {
+                "type": "string",
+                "minLength": 10,
+                "maxLength": 260
+              },
+              "minimum": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

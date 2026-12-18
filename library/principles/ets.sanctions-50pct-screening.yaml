@@ -1,0 +1,67 @@
+id: "ets.sanctions-50pct-screening"
+schema_version: "0.1"
+domain: "ethics-trade-sanctions"
+title: "Block onboarding and transactions with entities owned >=50% by sanctioned persons"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "settled"
+
+applicability:
+  jurisdictions: ["US"]
+  required_nexus: ["corporate_establishment", "customer_markets", "compute_regions"]
+  actor_roles: ["exporter", "vendor_supplier", "controller"]
+  conditions:
+    all_of: ["counterparty_onboarding"]
+  thresholds:
+    - metric: "sanctioned_ownership_pct"
+      op: "gte"
+      value: 50
+
+rule:
+  deontic: "prohibition"
+  summary: "US persons and US-nexus operations are strictly prohibited from onboarding, billing, or provisioning services to any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more OFAC SDN or blocked persons."
+  non_negotiables:
+    - "Aggregate direct and indirect beneficial ownership across all blocked persons before activating tenant provisioning or payment rails."
+    - "Freeze blocked counterparty onboarding immediately and route potential matches to Trade & Sanctions Counsel for OFAC reporting review."
+
+grounded_in:
+  - source_id: "us.ofac-50pct.2014"
+    anchor_ids: ["rule-50-percent"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ets.ofac.beneficial-ownership-gate"
+      control: "Enforce automated UBO (Ultimate Beneficial Owner) aggregation and SDN screening gate at tenant provisioning and billing checkout."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      tiers:
+        startup: "Integrate KYB/OFAC screening API blocking automated signup when aggregate SDN ownership >= 50%."
+        growth: "Automated daily delta re-screening of active customer UBO trees with webhook tenant suspension."
+        enterprise: "Multi-list graph UBO resolution engine covering OFAC SDN, EU Consolidated, and UK OFSI lists with immutable audit ledger."
+      evidence:
+        - "KYB/OFAC screening gate configuration and block logs"
+  organizational:
+    - control_id: "ets.ofac.counsel-escalation-sop"
+      control: "Hold potential >=50% UBO hits in quarantine and escalate within 24 hours to Sanctions Counsel for blocking/reporting determination."
+      waivable: false
+      roles: ["counsel", "auditor"]
+      effort: "low"
+      evidence:
+        - "Sanctions hit disposition and OFAC escalation log"
+
+risk_profile:
+  severity: "critical"
+  statutory_penalty_ceiling: "Strict-liability civil penalties per violation under IEEPA (50 U.S.C. 1705) plus criminal liability for willful violations"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+
+lifecycle:
+  volatility: "low"
+  last_verified: "2026-12-15"
+  maintainers: ["@royazr"]

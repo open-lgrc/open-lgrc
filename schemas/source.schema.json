@@ -1,0 +1,428 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:source:0.1",
+  "title": "Open LGRC Source Authority Card",
+  "description": "strict RFC-safe HTTPS anti-SSRF URLs (blocking IP literals/localhost/userinfo), strict SHA-256 hash format, pdf_sha256 regulator watch feeds, anchor last_amended_date separation, and lowercase UUIDv5.",
+  "type": "object",
+  "required": [
+    "id",
+    "type",
+    "authority_level",
+    "issuer",
+    "jurisdiction",
+    "title",
+    "canonical_url",
+    "effective_from",
+    "status",
+    "watch_feed",
+    "verification"
+  ],
+  "additionalProperties": false,
+  "if": {
+    "properties": {
+      "status": {
+        "const": "superseded"
+      }
+    },
+    "required": [
+      "status"
+    ]
+  },
+  "then": {
+    "required": [
+      "superseded_by"
+    ],
+    "properties": {
+      "superseded_by": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+      "minLength": 5,
+      "maxLength": 80
+    },
+    "uuid": {
+      "$ref": "#/$defs/uuidv5"
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "legislation",
+        "regulation",
+        "case-law",
+        "guidance",
+        "standard"
+      ]
+    },
+    "authority_level": {
+      "type": "string",
+      "enum": [
+        "binding",
+        "persuasive",
+        "standard",
+        "best_practice"
+      ]
+    },
+    "issuer": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 140
+    },
+    "jurisdiction": {
+      "type": "string",
+      "pattern": "^([A-Z]{2,3}(-[A-Z0-9]{2,4})?|GLOBAL)$"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 240
+    },
+    "canonical_url": {
+      "$ref": "#/$defs/httpsUrl"
+    },
+    "canonical_uri_scheme": {
+      "type": "string",
+      "enum": [
+        "ELI",
+        "ECLI",
+        "CELEX",
+        "DOI",
+        "OFFICIAL_URL"
+      ]
+    },
+    "languages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "is_authoritative",
+          "url"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z]{2}(-[A-Z]{2})?$"
+          },
+          "is_authoritative": {
+            "type": "boolean"
+          },
+          "url": {
+            "$ref": "#/$defs/httpsUrl"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 220
+          }
+        }
+      }
+    },
+    "effective_from": {
+      "$ref": "#/$defs/isoDate"
+    },
+    "sunset_date": {
+      "$ref": "#/$defs/nullableIsoDate"
+    },
+    "phased_dates": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "date",
+          "milestone"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "$ref": "#/$defs/isoDate"
+          },
+          "milestone": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "anchors": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "anchor_id",
+          "ref",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "anchor_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+$"
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 400
+          },
+          "effective_date": {
+            "$ref": "#/$defs/isoDate"
+          },
+          "last_amended_date": {
+            "$ref": "#/$defs/nullableIsoDate"
+          },
+          "amended_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 160
+              }
+            ]
+          },
+          "selector": {
+            "$ref": "#/$defs/nullableCssSelector"
+          },
+          "content_hash": {
+            "$ref": "#/$defs/nullableSha256"
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "proposed",
+        "enacted",
+        "in_force",
+        "amended",
+        "repealed",
+        "superseded"
+      ]
+    },
+    "supersedes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+      }
+    },
+    "superseded_by": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+        }
+      ]
+    },
+    "watch_feed": {
+      "type": "object",
+      "required": [
+        "feed_type",
+        "check_cadence_days",
+        "last_checked"
+      ],
+      "additionalProperties": false,
+      "if": {
+        "properties": {
+          "feed_type": {
+            "const": "manual"
+          }
+        },
+        "required": [
+          "feed_type"
+        ]
+      },
+      "then": {
+        "properties": {
+          "url": {
+            "$ref": "#/$defs/nullableHttpsUrl"
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "url",
+          "content_hash"
+        ],
+        "properties": {
+          "url": {
+            "$ref": "#/$defs/httpsUrl"
+          },
+          "content_hash": {
+            "$ref": "#/$defs/sha256"
+          }
+        }
+      },
+      "properties": {
+        "feed_type": {
+          "type": "string",
+          "enum": [
+            "eli_atom",
+            "rss",
+            "api",
+            "html_hash",
+            "index_page",
+            "pdf_sha256",
+            "manual"
+          ]
+        },
+        "url": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "selector": {
+          "$ref": "#/$defs/nullableCssSelector"
+        },
+        "check_cadence_days": {
+          "type": "integer",
+          "minimum": 7,
+          "maximum": 365
+        },
+        "last_checked": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "watch_status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "watch_error"
+          ],
+          "default": "ok"
+        },
+        "content_hash": {
+          "$ref": "#/$defs/nullableSha256"
+        }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "required": [
+        "verified_by",
+        "verified_at",
+        "method"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "verified_by": {
+          "type": "string",
+          "pattern": "^@[a-zA-Z0-9-]+(/[a-zA-Z0-9_-]+)?$"
+        },
+        "verified_at": {
+          "$ref": "#/$defs/isoDate"
+        },
+        "archive_url": {
+          "$ref": "#/$defs/nullableHttpsUrl"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "ai_assisted_draft",
+            "maintainer_review",
+            "qualified_review"
+          ],
+          "description": "How the record was checked against the official text. ai_assisted_draft: drafted with AI assistance and not yet checked by a person against the official text. maintainer_review: checked against the official text by a maintainer. qualified_review: checked against the official text by a legally qualified reviewer for that jurisdiction."
+        }
+      },
+      "description": "Who is accountable for this record and how it was checked against the official text."
+    }
+  },
+  "$defs": {
+    "uuidv5": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "isoDate": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "nullableIsoDate": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/isoDate"
+        }
+      ]
+    },
+    "httpsUrl": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 512,
+      "pattern": "^https://(?!(?:localhost|(?:[0-9]{1,3}\\.){3}[0-9]{1,3}|\\[))[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(?::[0-9]{2,5})?(?:/[^\\s]*)?$"
+    },
+    "nullableHttpsUrl": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/httpsUrl"
+        }
+      ]
+    },
+    "cssSelector": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "CSS selector only (never XPath) for surgical section hashing.",
+      "pattern": "^[^/\\s][^\\n]*$"
+    },
+    "nullableCssSelector": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/cssSelector"
+        }
+      ]
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "nullableSha256": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/sha256"
+        }
+      ]
+    }
+  }
+}

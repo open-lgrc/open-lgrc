@@ -1,0 +1,82 @@
+id: "conflict.priv-vs-ai-bias"
+schema_version: "0.1"
+principles_in_tension:
+  - "priv.data-minimization"
+  - "ai.bias-monitoring"
+
+when_triggers:
+  all_of: ["special_category_data", "bias_testing"]
+
+grounded_in:
+  - source_id: "eu.gdpr.2016"
+    anchor_ids: ["art-9"]
+    relation: "mandates"
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-10-5"]
+    relation: "carveout"
+
+tension: "GDPR Art. 5(1)(c) and Art. 9 restrict collecting and processing special-category personal data, whereas EU AI Act Art. 10(5) permits strictly necessary processing of special-category data to detect and correct bias in high-risk AI systems."
+
+precedence_logic:
+  - "Cross-domain conservative floor: when an organization sets privacy appetite to conservative, hold special-category ingestion pending counsel and DPO sign-off."
+  - "Lex specialis: EU AI Act Art. 10(5) creates a narrow statutory carveout for high-risk AI bias detection and correction within the EEA."
+  - "Strict necessity and proportionality: special-category data may only be used when synthetic, anonymized, or proxy data cannot effectively detect or correct bias."
+
+evaluation_strategy: "first_match"
+
+resolution_paths:
+  - path_id: "conservative-synthetic-only-hold"
+    priority: 1
+    condition: "Effective conflict risk appetite is conservative (including cross-domain privacy=conservative override), requiring legal hold and escalation before any special-category bias testing."
+    when_triggers:
+      all_of: ["special_category_data", "bias_testing"]
+    applies_to_jurisdictions: ["GLOBAL"]
+    risk_appetite_match: ["conservative"]
+    resolution_mode: "conditional_hold_with_escalation"
+    requires_jurisdiction_ringfencing: true
+    prevailing_principles: ["priv.data-minimization"]
+    recommended_approach: "Place special-category bias testing on conditional hold, run synthetic/anonymized fairness evaluations immediately, and escalate to Privacy Counsel & DPO before authorizing any Art. 10(5) carveout."
+    required_safeguards:
+      - safeguard_id: "conflict.bias.counsel-hold-gate"
+        safeguard: "Block production or staging ingestion of special-category data for bias testing until written DPO + AI Governance Counsel approval."
+        evidence:
+          - "Written DPO and Counsel approval ticket"
+      - safeguard_id: "conflict.bias.synthetic-baseline"
+        safeguard: "Execute and archive synthetic benchmark fairness report prior to escalation."
+        evidence:
+          - "Synthetic fairness evaluation report"
+    residual_risk: "Delayed bias mitigation if synthetic proxies fail to capture real-world demographic skew."
+    decision_record_template: "ADR-CONSERVATIVE-BIAS-HOLD"
+    fallback_if_unmet: "Maintain permanent block on special-category bias data and document residual fairness limitation."
+
+  - path_id: "eea-high-risk-art10-5-carveout"
+    priority: 2
+    condition: "High-risk AI system in EEA requiring special-category bias testing where synthetic/anonymized data is proven insufficient and effective conflict risk appetite is balanced or pragmatic."
+    when_triggers:
+      all_of: ["special_category_data", "bias_testing"]
+    ai_risk_tiers: ["high"]
+    applies_to_jurisdictions: ["EEA"]
+    risk_appetite_match: ["balanced", "pragmatic"]
+    resolution_mode: "synthesized_carveout"
+    requires_jurisdiction_ringfencing: true
+    prevailing_principles: ["ai.bias-monitoring"]
+    recommended_approach: "Invoke EU AI Act Art. 10(5) carveout inside an isolated ephemeral enclave restricted to EEA high-risk AI bias testing, with documented strict-necessity proof and immediate deletion post-testing."
+    required_safeguards:
+      - safeguard_id: "conflict.bias.strict-necessity-memo"
+        safeguard: "Document empirical failure of synthetic and anonymized bias testing before ingesting special-category data."
+        evidence:
+          - "Signed Art. 10(5) necessity memo"
+      - safeguard_id: "conflict.bias.ephemeral-wipe"
+        safeguard: "Enforce zero-egress enclave processing with automated deletion immediately after bias correction."
+        evidence:
+          - "Automated wipe verification log"
+    residual_risk: "Regulatory scrutiny from national DPAs if strict necessity or immediate deletion cannot be proven."
+    decision_record_template: "ADR-EU-AI-ACT-ART10-5-CARVEOUT"
+    fallback_if_unmet: "Block special-category ingestion and restrict bias evaluation to synthetic/anonymized benchmarks."
+
+escalation_trigger: "Any proposed use of special-category personal data for AI bias testing outside EEA high-risk scope, or any deployment under conservative privacy risk appetite."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-15"
+  maintainers: ["@royazr"]

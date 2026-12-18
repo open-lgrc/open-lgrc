@@ -1,0 +1,47 @@
+id: "il.ppl.1981"
+schema_version: "0.1"
+type: "legislation"
+authority_level: "binding"
+issuer: "Knesset (State of Israel)"
+jurisdiction: "IL"
+title: "Protection of Privacy Law, 5741-1981 (as amended by Amendment No. 13)"
+canonical_url: "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046"
+canonical_uri_scheme: "OFFICIAL_URL"
+languages:
+  - code: "he"
+    is_authoritative: true
+    url: "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046"
+    note: "Authoritative Hebrew Sefer HaChukim text in the Knesset National Legislation Database (including Amendment No. 13, SH 3270)."
+  - code: "en"
+    is_authoritative: false
+    url: "https://www.gov.il/BlobFolder/legalinfo/legislation/en/Protection-of-Privacy-Law57411981unofficialtranslatioup.pdf"
+    note: "Unofficial English translation published by the Israeli Ministry of Justice; Hebrew Sefer HaChukim text prevails."
+effective_from: "1981-09-09"
+phased_dates:
+  - date: "2025-08-14"
+    milestone: "Amendment No. 13 enters into force (Controller/Holder definitions, mandatory DPO under Sec. 17B1, expanded PPA administrative fines)"
+anchors:
+  - anchor_id: "sec-2-9"
+    ref: "Sec. 2(9) & Purpose Binding"
+    summary: "Prohibits using or passing on information about a person's private affairs for a purpose other than that for which it was provided without lawful authority."
+    effective_date: "1981-09-09"
+    last_amended_date: "2025-08-14"
+    amended_by: "Amendment No. 13 (2024)"
+  - anchor_id: "sec-17b1-dpo"
+    ref: "Sec. 17B1 (DPO & Sensitive Data)"
+    summary: "Establishes mandatory DPO appointment and oversight duties for controllers and holders processing especially sensitive information on a significant scale."
+    effective_date: "2025-08-14"
+    last_amended_date: "2025-08-14"
+    amended_by: "Amendment No. 13 (2024)"
+status: "amended"
+watch_feed:
+  feed_type: "manual"
+  url: "https://www.gov.il/BlobFolder/legalinfo/legislation/en/Protection-of-Privacy-Law57411981unofficialtranslatioup.pdf"
+  check_cadence_days: 90
+  last_checked: "2026-12-15"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-15"
+  method: "ai_assisted_draft"
+  archive_url: "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000046"

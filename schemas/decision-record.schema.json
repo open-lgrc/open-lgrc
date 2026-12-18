@@ -1,0 +1,197 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:decision-record:0.1",
+  "title": "Open LGRC SAY -> DO -> LOG Immutable Audit Decision Record",
+  "description": "Formal schema for structured compliance decision logs emitted by Open LGRC skills and hooks.",
+  "type": "object",
+  "required": [
+    "record_id",
+    "template_id",
+    "emitted_at",
+    "graph_schema_version",
+    "evaluated_as_of_date",
+    "principle_uuids",
+    "effective_risk_appetite",
+    "outcome",
+    "policy_hook_results"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "record_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "template_id": {
+      "type": "string",
+      "pattern": "^ADR-[A-Z0-9-]+$"
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "graph_schema_version": {
+      "type": "string",
+      "const": "0.1"
+    },
+    "evaluated_as_of_date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "system_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "principle_uuids": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+      }
+    },
+    "conflict_resolution": {
+      "type": "object",
+      "required": [
+        "conflict_id",
+        "conflict_uuid",
+        "selected_path_id",
+        "resolution_mode"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "conflict_id": {
+          "type": "string",
+          "pattern": "^conflict\\.[a-z0-9-]+$"
+        },
+        "conflict_uuid": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+        },
+        "selected_path_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "resolution_mode": {
+          "type": "string",
+          "enum": [
+            "override",
+            "synthesized_carveout",
+            "geo_partition_required",
+            "conditional_hold_with_escalation",
+            "concurrent_bounded_compliance"
+          ]
+        }
+      }
+    },
+    "effective_risk_appetite": {
+      "type": "string",
+      "enum": [
+        "conservative",
+        "balanced",
+        "pragmatic"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "approved_automated",
+        "conditional_hold_escalated",
+        "blocked_policy_violation"
+      ]
+    },
+    "verified_evidence": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "control_or_safeguard_id",
+          "artifact_uri"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "control_or_safeguard_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "artifact_uri": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "policy_hook_results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "engine",
+          "rule_path",
+          "rule_sha256",
+          "passed"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "opa_rego",
+              "semgrep",
+              "json_schema"
+            ]
+          },
+          "rule_path": {
+            "type": "string",
+            "pattern": "^runtime/hooks/rules/[a-z0-9/_-]+\\.(rego|ya?ml|json)$"
+          },
+          "rule_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "passed": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "human_signoff": {
+      "type": "object",
+      "required": [
+        "approver",
+        "approved_at",
+        "ticket_ref"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "approver": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "approved_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "ticket_ref": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        }
+      }
+    },
+    "graph_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 of the compiled graph used for the decision."
+    }
+  }
+}

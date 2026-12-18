@@ -1,0 +1,342 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:mcp-query:0.1",
+  "title": "Open LGRC MCP Tool Query & Response Contract",
+  "description": "Deterministic input/output contract for Open LGRC runtime MCP tools (lgrc_evaluate_context), preventing LLM hallucination and fail-open threshold omissions.",
+  "type": "object",
+  "required": [
+    "request",
+    "response"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "request": {
+      "type": "object",
+      "required": [
+        "tool",
+        "context"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "type": "string",
+          "enum": [
+            "lgrc_evaluate_context",
+            "lgrc_get_principle",
+            "lgrc_check_conflict"
+          ]
+        },
+        "system_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "context": {
+          "type": "object",
+          "required": [
+            "jurisdictions",
+            "actor_roles",
+            "triggers"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "as_of_date": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "jurisdictions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              }
+            },
+            "jurisdiction_nexus": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "corporate_establishment": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+                  }
+                },
+                "customer_markets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+                  }
+                },
+                "compute_regions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+                  }
+                }
+              }
+            },
+            "actor_roles": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 2
+              }
+            },
+            "triggers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              }
+            },
+            "metrics": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              },
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "ai_risk_tier": {
+              "type": "string",
+              "enum": [
+                "prohibited",
+                "high",
+                "limited",
+                "minimal",
+                "gpai"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "graph_schema_version",
+        "evaluated_as_of_date",
+        "matched_principles",
+        "unknown_threshold_principles",
+        "matched_conflicts",
+        "required_controls",
+        "waived_controls",
+        "escalation_required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "graph_schema_version": {
+          "type": "string",
+          "const": "0.1"
+        },
+        "evaluated_as_of_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "matched_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        },
+        "unknown_threshold_principles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "missing_metrics"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "missing_metrics": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "matched_conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "conflict_id",
+              "effective_appetite",
+              "selected_paths"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "conflict_id": {
+                "type": "string",
+                "pattern": "^conflict\\.[a-z0-9-]+$"
+              },
+              "effective_appetite": {
+                "type": "string",
+                "enum": [
+                  "conservative",
+                  "balanced",
+                  "pragmatic"
+                ]
+              },
+              "selected_paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required_controls": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "waived_controls": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "translation_notices": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_drift_warnings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "escalation_required": {
+          "type": "boolean"
+        },
+        "graph_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ],
+          "description": "SHA-256 of the compiled graph file the answer was computed from. Lets an audit replay the exact answer."
+        },
+        "principle_uuids": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "description": "Content-derived identity of each matched principle; it changes whenever the principle or its cited law changes."
+        },
+        "matched_resolution_modes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "override",
+              "synthesized_carveout",
+              "geo_partition_required",
+              "conditional_hold_with_escalation",
+              "concurrent_bounded_compliance"
+            ]
+          }
+        },
+        "exception_warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Overlay exceptions that were not applied (non-waivable control, version drift, expired)."
+        },
+        "sources_used": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "source_id",
+              "relation"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "source_id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "mandates",
+                  "interprets",
+                  "implements",
+                  "recommends"
+                ]
+              },
+              "ref": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

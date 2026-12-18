@@ -1,0 +1,31 @@
+id: "us.ofac-50pct.2014"
+schema_version: "0.1"
+type: "regulation"
+authority_level: "binding"
+issuer: "U.S. Department of the Treasury (OFAC)"
+jurisdiction: "US"
+title: "31 CFR Part 501 & OFAC Revised Guidance on Entities Owned by Blocked Persons (50 Percent Rule)"
+canonical_url: "https://ofac.treasury.gov/faqs/topic/1521"
+canonical_uri_scheme: "OFFICIAL_URL"
+languages:
+  - code: "en"
+    is_authoritative: true
+    url: "https://ofac.treasury.gov/faqs/topic/1521"
+    note: "Authoritative OFAC rule treating any entity owned 50% or more in the aggregate by blocked persons as blocked by operation of law."
+effective_from: "2014-08-13"
+anchors:
+  - anchor_id: "rule-50-percent"
+    ref: "OFAC 50% Rule (31 CFR Ch. V)"
+    summary: "Any entity owned 50 percent or more in the aggregate, directly or indirectly, by one or more SDN/blocked persons is itself blocked regardless of whether the entity appears on the SDN List."
+    effective_date: "2014-08-13"
+status: "in_force"
+watch_feed:
+  feed_type: "manual"
+  url: "https://ofac.treasury.gov/faqs/topic/1521"
+  check_cadence_days: 30
+  last_checked: "2026-12-15"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-15"
+  method: "ai_assisted_draft"

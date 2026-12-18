@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "open-lgrc"
+version = "0.1.0"
+description = "Open LGRC: an open, source-grounded schema, knowledge library and reference engine for legal, governance, risk and compliance obligations."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.10"
+authors = [{ name = "Open LGRC contributors" }]
+keywords = [
+    "grc",
+    "compliance",
+    "legal",
+    "governance",
+    "risk",
+    "regtech",
+    "privacy",
+    "ai-governance",
+    "policy-as-code",
+    "mcp",
+    "oscal",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Legal Industry",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "pyyaml>=6.0.1",
+    "jsonschema>=4.23.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+
+[project.scripts]
+lgrc = "open_lgrc.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/royazr/open-lgrc"
+Documentation = "https://github.com/royazr/open-lgrc/tree/main/docs"
+Issues = "https://github.com/royazr/open-lgrc/issues"
+Changelog = "https://github.com/royazr/open-lgrc/blob/main/CHANGELOG.md"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/open_lgrc"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/",
+    "schemas/",
+    "taxonomy/",
+    "library/",
+    "examples/",
+    "evals/",
+    "runtime/",
+    "tests/",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 150
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S"]
+ignore = [
+    "S101",  # assert is the point of tests
+    "S603",  # subprocess with a fixed argv (git archive) is intended
+    "S607",  # 'git' resolved from PATH is intended
+    "UP007", # keep `X | None` readable on 3.10 via __future__ annotations
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

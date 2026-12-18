@@ -1,0 +1,62 @@
+schema_version: "0.1"
+triggers:
+  - id: "personal_data_collection"
+    domain: "privacy"
+    description: "Collection, ingestion, or storage of data relating to an identified or identifiable individual."
+    synonyms: ["pii_collection", "user_data_ingestion", "customer_records"]
+    positive_examples: ["Storing user email and support transcripts in a CRM"]
+    excludes: ["Purely synthetic or irreversibly anonymized telemetry"]
+  - id: "special_category_data"
+    domain: "privacy"
+    description: "Processing of health, biometric, genetic, racial, political, religious, or similarly protected sensitive data."
+    synonyms: ["sensitive_personal_data", "health_data", "phi", "biometric_data"]
+    positive_examples: ["Support tickets containing employee medical leave details"]
+  - id: "strictly_anonymized_dataset"
+    domain: "privacy"
+    description: "Irreversibly anonymized data outside personal data protection scope."
+    synonyms: ["fully_anonymized", "non_personal_data"]
+    excludes: ["Pseudonymized or hashed user IDs with a re-identification key"]
+  - id: "product_analytics"
+    domain: "privacy"
+    description: "Telemetry, behavioral tracking, or product usage analytics."
+    synonyms: ["usage_telemetry", "event_tracking"]
+  - id: "cross_border_data_transfer"
+    domain: "privacy"
+    description: "Outbound transfer or remote access of personal data across sovereign or adequacy borders."
+    synonyms: ["international_data_transfer", "offshore_hosting"]
+    positive_examples: ["Replicating Israeli or German customer records to a US cloud region"]
+  - id: "model_training"
+    domain: "ai-governance"
+    description: "Pre-training, fine-tuning, LoRA adaptation, or RLHF on datasets."
+    synonyms: ["llm_finetuning", "ml_training", "rlhf"]
+    excludes: ["Zero-retention inference API calls without weight updates"]
+  - id: "bias_testing"
+    domain: "ai-governance"
+    description: "Algorithmic fairness evaluation, demographic parity testing, bias detection, or debiasing."
+    synonyms: ["fairness_audit", "disparate_impact_testing"]
+  - id: "high_risk_ai_deployment"
+    domain: "ai-governance"
+    description: "Deployment of an AI system under EU AI Act Annex I/III or equivalent high-impact regulatory tier."
+    synonyms: ["annex_iii_ai", "high_impact_ai"]
+  - id: "cross_tenant_repurposing"
+    domain: "commercial"
+    description: "Reusing one customer's data to train or improve models served to other customers."
+    synonyms: ["multi_tenant_training", "secondary_customer_data_use"]
+  - id: "enterprise_dpa_negotiation"
+    domain: "commercial"
+    description: "Execution or redlining of customer/vendor MSAs, DPAs, liability caps, or AI addenda."
+    synonyms: ["msa_redline", "customer_contracting", "indemnity_negotiation"]
+  - id: "oss_copyleft_ingestion"
+    domain: "ip"
+    description: "Linking, modifying, or serving software governed by strong or network copyleft licenses (GPL/AGPL/SSPL) or restricted model weights."
+    synonyms: ["agpl_dependency", "copyleft_linking", "restricted_model_license"]
+    excludes: ["Permissive MIT, Apache-2.0, or BSD-3-Clause dependencies without modification notices removed"]
+  - id: "board_material_risk_oversight"
+    domain: "corporate"
+    description: "Board-level fiduciary oversight of mission-critical compliance, cybersecurity, or AI regulatory exposure."
+    synonyms: ["caremark_oversight", "audit_committee_reporting", "director_fiduciary_duty"]
+  - id: "counterparty_onboarding"
+    domain: "ethics-trade-sanctions"
+    description: "Onboarding, billing, payout, or technology provisioning to an external customer, beneficial owner, reseller, or supplier."
+    synonyms: ["kyb_onboarding", "sanctions_screening", "export_provisioning"]
+    positive_examples: ["Activating an enterprise SaaS tenant for a foreign corporate group"]

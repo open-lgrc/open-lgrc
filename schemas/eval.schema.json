@@ -1,0 +1,316 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:eval:0.1",
+  "title": "Open LGRC Golden Scenario Eval",
+  "description": "tri-state threshold assertions, live Org Overlay exception evaluation, directed data_flows, and conflict safeguard assertions.",
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "scenario_prompt",
+    "system_context",
+    "assertions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^eval\\.[a-z0-9-]+$",
+      "minLength": 6,
+      "maxLength": 80
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 160
+    },
+    "scenario_prompt": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 800
+    },
+    "overlay_ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9._-]+\\.ya?ml$",
+      "description": "Optional filename in examples/overlays/ to merge and test approved_exceptions & system scoping."
+    },
+    "system_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "Optional system_id within overlay_ref.systems[] to evaluate scoped roles/nexus."
+    },
+    "system_context": {
+      "type": "object",
+      "required": [
+        "jurisdictions",
+        "actor_roles",
+        "triggers",
+        "risk_appetite"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "as_of_date": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "jurisdictions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+          }
+        },
+        "jurisdiction_nexus": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "corporate_establishment": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              }
+            },
+            "customer_markets": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              }
+            },
+            "compute_regions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              }
+            }
+          }
+        },
+        "data_flows": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{2,4})?$"
+              }
+            }
+          }
+        },
+        "actor_roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "controller",
+              "processor",
+              "subprocessor",
+              "joint_controller",
+              "ai_provider",
+              "ai_deployer",
+              "gpai_provider",
+              "ai_importer",
+              "ai_distributor",
+              "authorized_representative",
+              "licensor",
+              "licensee",
+              "vendor_supplier",
+              "enterprise_customer",
+              "exporter",
+              "board_fiduciary"
+            ]
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "Numeric thresholds validated against taxonomy/metrics.yaml and evaluated against Princi.applicability.thresholds.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "domain_overrides": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "privacy",
+              "ai-governance",
+              "ip",
+              "commercial",
+              "corporate",
+              "ethics-trade-sanctions"
+            ]
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "conservative",
+              "balanced",
+              "pragmatic"
+            ]
+          }
+        },
+        "company_maturity_tier": {
+          "type": "string",
+          "enum": [
+            "startup",
+            "growth",
+            "enterprise"
+          ]
+        },
+        "risk_appetite": {
+          "type": "string",
+          "enum": [
+            "conservative",
+            "balanced",
+            "pragmatic"
+          ]
+        },
+        "ai_risk_tier": {
+          "type": "string",
+          "enum": [
+            "prohibited",
+            "high",
+            "limited",
+            "minimal",
+            "gpai"
+          ]
+        }
+      }
+    },
+    "assertions": {
+      "type": "object",
+      "required": [
+        "expected_principles",
+        "max_source_drift_allowed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "allow_additional_matches": {
+          "type": "boolean",
+          "default": false
+        },
+        "expected_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        },
+        "expected_unknown_threshold_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Principles whose conditions/roles/nexus matched but whose numeric threshold metric was omitted from system_context.metrics (fail-safe provisional surfacing).",
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        },
+        "expected_conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^conflict\\.[a-z0-9-]+$"
+          }
+        },
+        "expected_resolution_modes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "override",
+              "synthesized_carveout",
+              "geo_partition_required",
+              "conditional_hold_with_escalation",
+              "concurrent_bounded_compliance"
+            ]
+          }
+        },
+        "must_include_control_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        },
+        "expected_waived_control_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        },
+        "semantic_must_not_recommend": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 240
+          }
+        },
+        "must_require_escalation": {
+          "type": "boolean"
+        },
+        "max_source_drift_allowed": {
+          "type": "string",
+          "enum": [
+            "clean_only",
+            "allow_drift_with_warning"
+          ]
+        }
+      }
+    }
+  }
+}

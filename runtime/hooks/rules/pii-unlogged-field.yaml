@@ -1,0 +1,12 @@
+rules:
+  - id: open-lgrc-pii-unlogged-field
+    languages: [python, typescript, javascript]
+    severity: WARNING
+    message: >
+      Potential personal data field introduced without Open LGRC privacy allowlist annotation
+      (see priv.data-minimization / priv.dm.tech.01).
+    pattern-either:
+      - pattern: |
+          $MODEL.add_field("health_notes", ...)
+      - pattern: |
+          $MODEL.add_field("medical_condition", ...)

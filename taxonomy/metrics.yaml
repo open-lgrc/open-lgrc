@@ -1,0 +1,58 @@
+# Numeric threshold metrics used by principle applicability rules.
+schema_version: "0.1"
+metrics:
+  - id: "annual_turnover_eur"
+    domain: "privacy"
+    unit: "eur"
+    minimum: 0
+    description: "Global annual group turnover in EUR (e.g., GDPR, NIS2, CSRD, DSA/DMA revenue thresholds)."
+  - id: "employee_count"
+    domain: "corporate"
+    unit: "count"
+    minimum: 0
+    description: "Full-time equivalent headcount (e.g., GDPR Art. 30(5) 250-employee RoPA threshold, CSRD, EU SME carveouts)."
+  - id: "eu_mau"
+    domain: "ai-governance"
+    unit: "count"
+    minimum: 0
+    description: "Average monthly active recipients/users in the European Union (e.g., DSA 45M VLOP threshold)."
+  - id: "training_flops"
+    domain: "ai-governance"
+    unit: "flops"
+    minimum: 0
+    description: "Cumulative floating-point operations used for model training (e.g., EU AI Act Art. 51(2) 10^25 FLOPs systemic-risk GPAI presumption)."
+  - id: "records_count"
+    domain: "privacy"
+    unit: "count"
+    minimum: 0
+    description: "Number of distinct data-subject or consumer records processed (e.g., CCPA/CPRA 100k consumer threshold, Israel PPL database scale)."
+  - id: "authorized_users_count"
+    domain: "privacy"
+    unit: "count"
+    minimum: 0
+    description: "Number of authorized database users with access permissions (e.g., Israel Privacy Protection Data Security Regulations High-Security tier >= 100 users)."
+  - id: "sanctioned_ownership_pct"
+    domain: "ethics-trade-sanctions"
+    unit: "percent"
+    minimum: 0
+    description: "Aggregate direct or indirect equity/ownership percentage held by blocked/SDN persons (e.g., OFAC/EU 50% Rule)."
+  - id: "us_controlled_content_pct"
+    domain: "ethics-trade-sanctions"
+    unit: "percent"
+    minimum: 0
+    description: "Percentage of controlled US-origin content by fair market value (e.g., EAR 25% / 10% de minimis re-export thresholds)."
+  - id: "liability_cap_multiple"
+    domain: "commercial"
+    unit: "multiple"
+    minimum: 0
+    description: "Contractual limitation-of-liability multiple relative to trailing 12-month fees paid/payable."
+  - id: "market_cap_usd"
+    domain: "corporate"
+    unit: "usd"
+    minimum: 0
+    description: "Public float or enterprise market capitalization in USD for public-company disclosure and governance triggers."
+  - id: "copyleft_distribution_users"
+    domain: "ip"
+    unit: "count"
+    minimum: 0
+    description: "External network or binary recipients triggering copyleft/AGPLv3 source-disclosure obligations."

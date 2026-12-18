@@ -1,0 +1,94 @@
+id: "ai.bias-monitoring"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Detect and mitigate discriminatory bias in high-risk AI systems"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["EEA"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "ai_deployer"]
+  ai_risk_tiers: ["high"]
+  conditions:
+    all_of: ["high_risk_ai_deployment"]
+    any_of: ["model_training", "bias_testing"]
+
+rule:
+  deontic: "obligation"
+  summary: "Providers of high-risk AI systems must systematically examine training, validation, and testing datasets for discriminatory bias, and may process special-category personal data only where strictly necessary under EU AI Act Art. 10(5) safeguards."
+  non_negotiables:
+    - "Attempt bias detection using synthetic, anonymized, or proxy data before requesting special-category personal data."
+    - "Delete special-category data immediately after bias correction or once it is no longer strictly necessary."
+  interpretations:
+    conservative: "Restrict bias testing to synthetic and anonymized datasets; escalate to legal counsel before any special-category data ingestion."
+    balanced: "Permit Art. 10(5) special-category bias testing exclusively inside an isolated ephemeral enclave with documented strict-necessity proof and immediate deletion."
+    pragmatic: "Permitted only under documented Art. 10(5) safeguards; pragmatic appetite cannot waive statutory deletion or strict-necessity rules."
+  interpretations_grounding:
+    conservative: ["eu.gdpr.2016#art-9"]
+    balanced: ["eu.ai-act.2024#art-10-5", "eu.gdpr.2016#art-9"]
+    pragmatic: ["eu.ai-act.2024#art-10-5"]
+
+grounded_in:
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-10-5"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.bias.synthetic-first"
+      control: "Run automated fairness and disparate-impact evaluations on synthetic or anonymized benchmarks prior to any sensitive-data evaluation."
+      waivable: false
+      roles: ["engineer", "auditor"]
+      effort: "medium"
+      tiers:
+        startup: "Run open-source fairness evaluation suite (e.g., Fairlearn) on synthetic test fixtures before release."
+        growth: "Integrate automated demographic-parity gates into ML CI/CD pipelines."
+        enterprise: "Continuous bias-drift monitoring across production cohorts with automated rollback triggers."
+      evidence:
+        - "Pre-release fairness benchmark report"
+    - control_id: "ai.bias.ephemeral-enclave"
+      control: "Isolate any Art. 10(5) special-category bias testing in a dedicated, encrypted, zero-egress ephemeral compute environment with automated post-run cryptographic wipe."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "high"
+      tiers:
+        startup: "Single-use isolated container with encrypted tmpfs and automated destroy script."
+        growth: "Dedicated VPC enclave with IAM break-glass logging and automated post-job wipe."
+        enterprise: "Confidential computing enclave with attestation logs and zero-egress DLP enforcement."
+      evidence:
+        - "Enclave IaC configuration and zero-egress verification"
+        - "Cryptographic deletion attestation log"
+  organizational:
+    - control_id: "ai.bias.necessity-log"
+      control: "Document why bias detection cannot be effectively accomplished using synthetic or anonymized data before invoking Art. 10(5)."
+      waivable: false
+      roles: ["pm", "counsel", "dpo"]
+      effort: "low"
+      tiers:
+        startup: "1-page strict-necessity memo approved by counsel and ML lead."
+        growth: "Standardized Art. 10(5) Technical Necessity Record stored in compliance repository."
+        enterprise: "Signed Art. 10(5) governance dossier linked to EU AI Act Annex IV technical documentation."
+      evidence:
+        - "Approved Art. 10(5) strict-necessity record"
+
+policy_checks:
+  - engine: "opa_rego"
+    rule_path: "runtime/hooks/rules/ai-enclave-egress.rego"
+    severity: "block"
+
+risk_profile:
+  severity: "critical"
+  statutory_penalty_ceiling: "Up to EUR 15M or 3% of global annual turnover for high-risk AI obligations (EU AI Act Art. 99(4))"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "Initial public draft, ported from the internal design package (iteration 3.2). Pending qualified legal review."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-15"
+  maintainers: ["@royazr"]

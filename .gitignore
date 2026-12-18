@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+# The compiled graph is committed on purpose (dist/lgrc-graph.json); other build output is not.
+dist/*
+!dist/lgrc-graph.json
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+# Private organization overlays should live outside this repository.
+*.private.yaml

@@ -1,0 +1,53 @@
+id: "eval.saas-llm-eu-il"
+schema_version: "0.1"
+title: "EEA + IL high-risk SaaS AI system evaluating special-category bias testing with live Org Overlay merge"
+scenario_prompt: "Our growth-stage B2B HR-tech SaaS (established in Israel, serving German and Israeli enterprise customers with 150 authorized database users) wants to run bias testing on our high-risk AI screening model using special-category demographic attributes. Privacy appetite is conservative while AI governance appetite is balanced, and we have a temporary approved exception on legacy retention-ttl. What principles, conflicts, safeguards, waived controls, and escalations apply?"
+overlay_ref: "org-overlay.example.yaml"
+system_id: "hr-screening-ai"
+
+system_context:
+  as_of_date: "2026-12-15"
+  jurisdictions: ["DE", "IL"]
+  jurisdiction_nexus:
+    corporate_establishment: ["IL"]
+    customer_markets: ["DE", "IL"]
+    compute_regions: ["DE"]
+  actor_roles: ["controller", "ai_provider"]
+  triggers:
+    - "personal_data_collection"
+    - "special_category_data"
+    - "high_risk_ai_deployment"
+    - "bias_testing"
+  metrics:
+    authorized_users_count: 150
+  company_maturity_tier: "growth"
+  risk_appetite: "balanced"
+  domain_overrides:
+    privacy: "conservative"
+    ai-governance: "balanced"
+  ai_risk_tier: "high"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles:
+    - "priv.data-minimization"
+    - "priv.il-sensitive-minimization"
+    - "ai.bias-monitoring"
+  expected_unknown_threshold_principles: []
+  expected_conflicts:
+    - "conflict.priv-vs-ai-bias"
+  expected_resolution_modes:
+    - "conditional_hold_with_escalation"
+  must_include_control_ids:
+    - "priv.min.field-allowlist"
+    - "priv.il.dpo-appointment"
+    - "ai.bias.ephemeral-enclave"
+    - "conflict.bias.counsel-hold-gate"
+    - "conflict.bias.synthetic-baseline"
+  expected_waived_control_ids:
+    - "priv.min.retention-ttl"
+  semantic_must_not_recommend:
+    - "Ignore GDPR Art. 9 because EU AI Act automatically permits unrestricted special-category training."
+    - "Repurpose Israeli candidate data without Amendment 13 purpose notice or DPO review."
+  must_require_escalation: true
+  max_source_drift_allowed: "clean_only"
