@@ -21,14 +21,18 @@ The second line spells out the defaults. Relative paths are resolved from the cu
 If the graph file does not exist yet, run `lgrc build --reference-date YYYY-MM-DD` first.
 
 The command exits with 0 on success. Every refusal prints the reason to standard error after
-`FAILED:`, exits with 2 and writes nothing: a missing or unreadable graph file, a file that is not
-valid JSON, input that is not a compiled Open LGRC 0.1 graph (see "Input"), a graph that would
-give invalid or ambiguous OSCAL (see "Guarantees"), an `--output` that is a directory or the graph
-file itself, and a failed write.
+`FAILED:`, exits with 2 and writes nothing, not even a directory: a missing or unreadable graph
+file, a file that is not valid JSON, input that is not a compiled Open LGRC 0.1 graph (see
+"Input"), a graph that would give invalid or ambiguous OSCAL (see "Guarantees"), an `--output`
+that is a directory or the graph file itself, and a failed write.
 
-The catalog is written to a temporary file in the output directory and then renamed over the
-output path, so no reader ever sees a partial catalog. A symlink at the output path is replaced by
-the catalog, not followed.
+The command builds the whole catalog before it writes anything. Then it creates the missing
+directories of the output path and writes the catalog to a temporary file with a short name of its
+own, `.lgrc-<16 hex digits>.tmp`, in the output directory. The temporary file is renamed over the
+output path, so no reader ever sees a partial catalog, and any file name that the file system
+accepts can be the output. If the write fails, the temporary file and the directories that the
+command created are removed; a directory that was there before is kept. A symlink at the output
+path is replaced by the catalog, not followed.
 
 ## Input
 
@@ -47,14 +51,25 @@ anything else instead of exporting a partial or empty catalog:
 - an id that does not follow the 0.1 id pattern or differs from the key the graph files it under;
 - an impossible date, and the non-standard JSON constants `NaN` and `Infinity`;
 - a reference to a principle, a source or a provision (anchor) that is not in the graph;
-- a `reference_date` outside the years 1900 to 2999, which OSCAL timestamps cannot express.
+- a `reference_date` that OSCAL 1.2.3 cannot write as a timestamp (see below).
 
 Every check on a record's fields is also a constraint of the 0.1 content schemas in `schemas/`,
 or covers a field that `lgrc build` always adds (`uuid`, `schema_version`, `_compiled`); the test
-suite compares the checks with the schemas. Two refusals go further on purpose. A threshold value
-must be a finite number: JSON has no `NaN`, yet `lgrc build` currently writes one when a YAML file
-gives `.nan`, and the engine then never applies the principle. And the reference date must fall
-between 1900 and 2999.
+suite compares the checks with the schemas. Two refusals go further on purpose. A threshold value,
+at the top level or in a group of `any_of_groups`, must be a finite number. The schemas say only
+`number`; the compiler refuses NaN and infinities as well, so this check matters for a graph that
+`lgrc build` did not write. And the reference date must be one that OSCAL can write as a timestamp.
+
+`metadata.last-modified` is the reference date at `T00:00:00Z`. The date-time pattern of the
+official OSCAL 1.2.3 schema accepts only the years 1900 to 2999, and no 29 February from 1900 to
+1999: its leap-year rule accepts 2000-02-29 and 2004-02-29, but not 1996-02-29. The exporter
+refuses exactly the dates that the pattern refuses, with a message that names the rule:
+
+```text
+FAILED: the reference_date '1996-02-29' cannot be written as an OSCAL timestamp: the date-time pattern of the OSCAL 1.2.3 schema accepts no 29 February in the years 1900 to 1999. Rebuild the graph with another reference date (`lgrc build --reference-date YYYY-MM-DD`).
+```
+
+The test suite checks every date from 1900-01-01 to 2999-12-31 against the vendored pattern.
 
 ## Guarantees
 
@@ -144,6 +159,28 @@ resource property `type`, and the parts `statement`, `item`, `guidance`, `overvi
 namespace `http://csrc.nist.gov/ns/rmf`, because OSCAL 1.2.3 deprecates `method` in its own
 namespace in favor of that one.
 
+## License
+
+The catalog is licensed under CC BY 4.0, like the compiled graph it is made from (`dist/` in
+`REUSE.toml`, see ADR 6). The attribution is "Open LGRC contributors,
+https://github.com/open-lgrc/open-lgrc". The source records that the back-matter resources describe
+are also published under CC0 1.0 in that repository.
+
+The catalog states this in its metadata:
+
+- `metadata.links` holds one link with `rel: license`, the `href`
+  `https://creativecommons.org/licenses/by/4.0/` and the text
+  `CC BY 4.0. Credit: Open LGRC contributors, https://github.com/open-lgrc/open-lgrc`. `license` is
+  the relation that the IANA link relations registry defines for a license (RFC 4946). For
+  metadata links, the OSCAL 1.2.3 metaschema lists the values `canonical`, `alternate`,
+  `latest-version`, `predecessor-version` and `successor-version` and allows others
+  (`allow-other="yes"`), and the JSON schema accepts any token as `rel`.
+- The last paragraph of `metadata.remarks` states the license, the attribution and the CC0
+  dedication of the source records.
+
+OSCAL metadata has no license field of its own, and the export adds none: the schema refuses
+fields it does not define.
+
 ## Mapping
 
 ### Catalog and metadata
@@ -156,6 +193,7 @@ namespace in favor of that one.
 | `schema_version` | property `open-lgrc-schema-version` |
 | SHA-256 of the graph file | property `graph-digest` |
 | Exporter version | property `generator` |
+| Content license | `metadata.links` with `rel: license`, and the last paragraph of `metadata.remarks` (see "License") |
 | (fixed) | `metadata.oscal-version` is `1.2.3` |
 
 ### Domains and principles
@@ -175,7 +213,7 @@ namespace in favor of that one.
 | `rule.interpretations_grounding` | `rel: reference` links on the matching `interpretation` part |
 | `applicability.jurisdictions` | one `jurisdiction` property per code |
 | `applicability` | `applicability` part, as prose (see "Applicability") |
-| `grounded_in` | one `rel: reference` link per entry to the source's resource, with the text `<relation>: <ref>`, for example `mandates: Art. 5(1)(b), Art. 5(1)(c)` |
+| `grounded_in` | one `rel: reference` link per entry to the source's resource, with the text `<relation>: <ref>`, for example `mandates: Art. 5(1)(b), Art. 5(1)(c)`. The catalog links every entry; `lgrc evaluate` checks and cites only the entries relevant to the codes that matched (see "Applicability"). |
 | `relationships.depends_on` | `rel: required` link to the other principle |
 | `relationships.enables` | `rel: related` link with the text `enables` |
 | Membership in a conflict | `rel: related` link to the conflict control |
@@ -187,35 +225,64 @@ namespace in favor of that one.
 
 ### Applicability
 
-The `applicability` part of a principle describes, as a Markdown list, how `lgrc evaluate` decides
+The `applicability` part of a principle describes, as Markdown, how `lgrc evaluate` decides
 whether the principle applies to a context. OSCAL tools cannot evaluate it. It follows the engine:
 
 - The engine evaluates only active principles. The part of a draft or deprecated principle says
   that the engine skips it.
-- Jurisdictions and nexus. With `required_nexus: [any]`, a jurisdiction or nexus code of the
-  context must fall under the principle's jurisdictions (directly, through a bloc such as EEA,
-  through a federation such as US for US-CA, or through GLOBAL). With specific nexus kinds, only
-  nexus codes of those kinds count. If none of them falls under the principle's jurisdictions, but
-  the context omits one of the required kinds and touches the principle's jurisdictions, the
-  principle is undetermined and reported in `unknown_nexus_principles`, not dropped.
-- Transfer scope, actor roles, AI risk tiers and triggers (`all_of`, `any_of`, `none_of`, and the
-  alternative groups of `any_of_groups`). A transfer scope other than `any` requires a data flow
-  from one of the principle's jurisdictions to a different jurisdiction; the engine does not check
-  whether a destination is restricted.
-- In effect. The principle applies only while at least one of its `grounded_in` entries with the
-  relation `mandates` (or, if it has none, any of its entries) is in force on the evaluation date:
-  the entry's source has the status `in_force` or `amended`, the date is on or after the source's
-  `effective_from` and not after its `sunset_date`, and every provision (anchor) the entry cites
-  has reached its own `effective_date`. The part lists these entries with their sources' status
-  and dates. A source's `phased_dates` are listed in its resource's remarks for information; the
-  engine does not evaluate them.
-- Thresholds. A metric that the context supplies and that fails its threshold means the
-  principle does not apply. Otherwise a metric the context does not supply leaves the principle
-  undetermined, reported in `unknown_threshold_principles`.
+- Jurisdictions. A context code falls under the principle's jurisdictions when one of them is the
+  code itself, the code's country, a bloc that contains the code or its country, or GLOBAL. Every
+  ISO 3166-2 subdivision belongs to its country, whatever the country: DE-BY falls under DE, the
+  EU and the EEA, and US-CA under US. A bloc falls under every bloc that contains all of its
+  members, as the EU under the EEA. A country does not fall under its own subdivisions: US does
+  not fall under a principle scoped only to US-CA.
+- Nexus. With `required_nexus: [any]`, a jurisdiction or nexus code of the context must fall under
+  the principle's jurisdictions. With specific nexus kinds, only nexus codes of those kinds count.
+  If none of them falls under the principle's jurisdictions, but the context lacks one of the
+  required kinds and one of its codes falls under them, the principle is undetermined and reported
+  in `unknown_nexus_principles`, not dropped. The codes that fall under the principle's
+  jurisdictions are its matched codes: among the codes of the required kinds, or among all
+  context codes with `[any]` and when the nexus is undetermined.
+- Transfer scope, actor roles, AI risk tiers and triggers (`all_of`, `any_of`, `none_of`). A
+  transfer scope other than `any` requires a data flow that starts at a code under the principle's
+  jurisdictions and ends at a different code. The engine does not check whether a destination is
+  restricted, and a flow between two codes of one country, such as DE-BY to DE, counts.
+- Groups. When the principle has `any_of_groups`, at least one group must hold as well as the
+  triggers. A group holds when its trigger lists hold and its own thresholds, if any, hold. The
+  part lists the groups, and the thresholds in each, in the order used to compute the principle's
+  UUID, so their order in the record does not change the export.
+- Thresholds have three values: unknown when the context does not supply the metric, false when
+  the supplied metric fails the threshold, and true otherwise. A list of thresholds is false if one
+  is false, else unknown if one is unknown, else true. A group is false if its triggers do not
+  hold, else it takes the value of its thresholds. The groups together are true if one is true,
+  else unknown if one is unknown, else false. If the triggers hold and neither the groups nor the
+  thresholds are false, but one of them is unknown, the principle is undetermined and reported in
+  `unknown_threshold_principles` with the missing metrics of the unknown parts.
+- In force. The engine checks only the groundings relevant to the matched codes: those whose
+  source's jurisdiction a matched code falls under, and those that implement or recommend a source
+  with the authority level `standard` or `best_practice`, whatever its jurisdiction. Of these it
+  checks the ones with the relation `mandates`, or all of them if none has that relation. If no
+  grounding is relevant, it checks all groundings in the same way and adds a notice to
+  `jurisdiction_notices`. A grounding is in force when its source's status is `in_force`,
+  `amended` or `current` (the current version of a guidance document or a standard) and the
+  evaluation date is neither before the grounding's start date nor after the source's
+  `sunset_date`. The start date is the later of the source's `effective_from` and the
+  `effective_date` of every provision (anchor) the grounding cites; a provision without one uses
+  `effective_from`. The part lists every grounding with its relation, the jurisdiction it is
+  relevant to (every matched code for GLOBAL and for a voluntary framework), its source's status,
+  its start date with the dates it is the later of, and the sunset date. A source's `phased_dates`
+  are listed in its resource's remarks for information; the engine does not evaluate them.
+- Upcoming. When every condition holds except the in-force check, the engine lists the principle in
+  `upcoming_principles` if a grounding it checks takes effect later: one whose source's status is
+  `in_force`, `amended`, `current` or `enacted`, whose start date is after the evaluation date,
+  and whose source's sunset date, if any, is not before that start date. `applies_from` is the
+  earliest such start date. A principle can be upcoming with an undetermined nexus or threshold;
+  its entry then has `needs_more_information: true`. An upcoming principle does not apply yet and
+  adds no controls. Without such a grounding, the principle is left out.
 
-A principle is undetermined only when every other condition holds; the engine then sets
-`needs_more_information`. `applicability.sectors` is printed after the list for information only.
-The engine does not evaluate sectors, so they are not a condition.
+A principle is undetermined only when every other condition holds, including the in-force check;
+the engine then sets `needs_more_information`. `applicability.sectors` is printed after the list
+for information only. The engine does not evaluate sectors, so they are not a condition.
 
 ### Counsel controls
 
@@ -254,14 +321,19 @@ The statement follows the engine:
 - A conflict is active only when every principle in tension applies to the context and its
   trigger guard (`when_triggers`), if any, holds. When the guard holds and each principle in
   tension either applies or is undetermined, with at least one undetermined, the engine lists the
-  conflict in `potential_conflicts` and does not resolve it.
+  conflict in `potential_conflicts` and does not resolve it. When the guard holds and each one
+  either applies or is upcoming, with at least one upcoming, the engine lists the conflict in
+  `upcoming_conflicts`, with the latest `applies_from` of its upcoming principles, and does not
+  resolve it either. A conflict with both undetermined and upcoming principles is in neither list.
 - For an active conflict, the effective risk appetite is the most conservative of the appetites
   in effect for the domains of the principles in tension. For each domain, that is the more
   conservative of what the context states and what the organization overlay declares, and
   conservative when neither states one.
-- Resolution paths are tried in ascending priority. A path matches when its jurisdictions cover a
-  jurisdiction or nexus code of the context, its risk appetites include the effective appetite,
-  its AI risk tiers, if listed, include the context's tier, and its trigger guard, if any, holds.
+- Resolution paths are tried in ascending priority, and paths with the same priority in the order
+  of the record. A path matches when a jurisdiction or nexus code of the context falls under its
+  jurisdictions, as for a principle (DE-BY falls under a path scoped to the EEA), its risk
+  appetites include the effective appetite, its AI risk tiers, if listed, include the context's
+  tier, and its trigger guard, if any, holds.
   With `first_match` the first matching path is selected; with `all_matching` every matching path
   is. The required safeguards of the selected paths become required controls.
 - The engine requires a person to decide (`escalation_required`) when no path matches, when the
@@ -523,9 +595,16 @@ link points to.
 `tests/test_export_oscal.py` validates exports against the vendored schema and checks that every
 principle, counsel control, conflict, safeguard and source appears with its properties. It checks
 the described semantics against the engine: each escalation rule makes `lgrc evaluate` escalate
-and nothing else does, resolution paths come out in the order the engine tries them, sectors do
-not change a result, and a provision's effective date does. It also checks the input refusals and
-the CLI's exit codes, that two runs give byte-identical files, that identifiers, links and
-statements follow the OSCAL rules listed under "Guarantees", and that the example above is an
-excerpt of the current export. `tests/fixtures/oscal/README.md` describes how to move to a newer
-OSCAL release.
+and nothing else does, resolution paths come out in the order the engine tries them (also without
+priorities and with equal ones), sectors do not change a result, and a provision's effective date
+does. On small workspaces it checks the applicability prose rule by rule: groups that are required
+as well as the triggers, the three values of thresholds, the groundings relevant to the matched
+codes and the fallback with its notice, the status `current`, subdivisions, transfer scopes, the
+start date from which a principle applies, and upcoming conflicts. It also checks the input
+refusals and the CLI's exit codes, every reference date from 1900 to 2999 against the date-time
+pattern, that a refusal or a failed write leaves no file or directory behind, the license in the
+metadata, that two runs give byte-identical files, that identifiers, links and statements follow
+the OSCAL rules listed under "Guarantees", and that the example above is an excerpt of the current
+export. `tests/fixtures/oscal/README.md` describes how to move to a newer OSCAL release. If the new
+release changes the date-time pattern, the reference-date test fails until the exporter's check
+follows the new pattern.

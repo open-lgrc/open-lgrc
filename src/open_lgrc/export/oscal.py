@@ -10,7 +10,8 @@ The mapping in brief (docs/interop/oscal.md has the full table and lists what is
 * conflicts form a separate ``conflicts`` group whose controls carry the OSCAL status
   ``conditional``: a safeguard is required only while its conflict is active and the resolution
   path that lists it is selected;
-* one back-matter resource per source, cited from controls through ``rel="reference"`` links.
+* one back-matter resource per source, cited from controls through ``rel="reference"`` links;
+* the metadata states the content license, CC BY 4.0, in a ``rel="license"`` link and in its remarks.
 
 The exporter reads compiled Open LGRC 0.1 graphs only. A graph of another version, a missing
 section, a field of the wrong type or a reference to a record that is not in the graph is refused
@@ -42,11 +43,25 @@ from urllib.parse import quote
 from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 from .. import __version__
-from ..constants import AI_RISK_TIERS, APPETITES, DOMAINS, OPEN_LGRC_NAMESPACE, SCHEMA_VERSION, Layout
+from ..constants import (
+    ACTIVE_SOURCE_STATUSES,
+    AI_RISK_TIERS,
+    APPETITES,
+    DOMAINS,
+    OPEN_LGRC_NAMESPACE,
+    SCHEMA_VERSION,
+    UPCOMING_SOURCE_STATUSES,
+    VOLUNTARY_AUTHORITY,
+    VOLUNTARY_RELATIONS,
+    Layout,
+)
 from ..engine import NEXUS_KINDS
+from ..identity import canonicalize_condition_group, canonicalize_thresholds
 from ..io import DuplicateKeyError
 
 __all__ = [
+    "ATTRIBUTION",
+    "CONTENT_LICENSE_URL",
     "DEFAULT_OUTPUT",
     "ESCALATION_RULES",
     "LGRC_NS",
@@ -74,6 +89,17 @@ LGRC_NS = "urn:open-lgrc:ns:oscal"
 # only repository URL in the module.
 REPOSITORY_URL = "https://github.com/open-lgrc/open-lgrc"
 
+# The content license (docs/adr/0006). The compiled graph, and so a catalog made from it, is
+# licensed under CC BY 4.0 with this attribution. The source records are also published under
+# CC0 1.0 in the repository.
+CONTENT_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+SOURCE_RECORDS_LICENSE_URL = "https://creativecommons.org/publicdomain/zero/1.0/"
+ATTRIBUTION = f"Open LGRC contributors, {REPOSITORY_URL}"
+
+# A metadata link with the link relation "license" (IANA link relations registry, RFC 4946). OSCAL
+# 1.2.3 lists some rel values for metadata links and allows others; its JSON schema accepts any token.
+LICENSE_LINK = {"href": CONTENT_LICENSE_URL, "rel": "license", "text": f"CC BY 4.0. Credit: {ATTRIBUTION}"}
+
 # NIST RMF namespace. OSCAL expects the assessment ``method`` property in it.
 RMF_NS = "http://csrc.nist.gov/ns/rmf"
 
@@ -90,7 +116,10 @@ CATALOG_REMARKS = (
     "how the record was checked against the official text.\n\n"
     "Applicability, thresholds and conflict resolution are evaluated by the Open LGRC engine; this "
     "catalog describes them in prose only. The mapping is documented in docs/interop/oscal.md of "
-    f"{REPOSITORY_URL}."
+    f"{REPOSITORY_URL}.\n\n"
+    f"License: this catalog is licensed under CC BY 4.0 ({CONTENT_LICENSE_URL}), like the compiled graph "
+    f'it is made from. Credit "{ATTRIBUTION}". The source records that the back-matter resources '
+    f"describe are also published under CC0 1.0 ({SOURCE_RECORDS_LICENSE_URL}) in that repository."
 )
 
 CONFLICTS_GROUP_ID = "conflicts"
@@ -110,6 +139,73 @@ ESCALATION_RULES = (
     "No resolution path matches the context.",
     "The effective risk appetite is conservative, whichever path is selected.",
     "A selected path has the resolution mode `conditional_hold_with_escalation`.",
+)
+
+# The jurisdiction that every code falls under. The 0.1 taxonomy schema fixes it to GLOBAL.
+WILDCARD = "GLOBAL"
+
+
+def _code_list(values: Iterable[str]) -> str:
+    """The values, sorted, as Markdown code spans joined with commas and a final "or"."""
+    items = [f"`{value}`" for value in sorted(values)]
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} or {items[-1]}"
+
+
+# The applicability prose of a principle describes what engine.evaluate does. The texts below are
+# the parts that are the same for every principle; tests/test_export_oscal.py checks each claim
+# against the engine. The status and relation lists come from the engine's own constants.
+
+# How a context code matches a list of jurisdictions (jurisdictions.jurisdiction_matches).
+FALLS_UNDER = (
+    "A code falls under them when one of them is the code itself, the code's country (every ISO 3166-2 subdivision "
+    "belongs to its country, as DE-BY to DE), a bloc that contains the code or its country, or GLOBAL. A bloc falls "
+    "under every bloc that contains all of its members. A country does not fall under its own subdivisions."
+)
+
+# engine._relevant_grounding, engine._in_force_entries and engine._entry_in_force.
+IN_FORCE_RULE = (
+    "- In force: a grounding that the engine checks is in force on the evaluation date. The engine checks the "
+    "groundings relevant to the matched codes. A grounding is relevant when a matched code falls under its source's "
+    f"jurisdiction, or when it {' or '.join(sorted(VOLUNTARY_RELATIONS))} a source whose authority level is "
+    f"{_code_list(VOLUNTARY_AUTHORITY)}, whatever that source's jurisdiction. Of the relevant groundings it checks those "
+    "with the relation `mandates`, or all of them when none has that relation. If no grounding is relevant, it checks "
+    "all groundings in the same way and adds a notice to `jurisdiction_notices`. A grounding is in force when its "
+    f"source's status is {_code_list(ACTIVE_SOURCE_STATUSES)} and the evaluation date is neither before the grounding's "
+    "start date nor after its source's sunset date, if any. The start date is the later of the source's "
+    "`effective_from` and the `effective_date` of every provision the grounding cites. `current` marks the current "
+    "version of a guidance document or a standard. The groundings:"
+)
+
+# engine.eval_thresholds_tristate, kleene_and and kleene_or, without and with any_of_groups.
+THREE_VALUED = (
+    "The thresholds use three values. A threshold is unknown when the context does not supply its metric, false when "
+    "the supplied metric fails it, and true otherwise. The thresholds together are false if one of them is false, else "
+    "unknown if one is unknown, else true. If the triggers hold and the thresholds are unknown, the principle is "
+    "undetermined (`unknown_threshold_principles`, with the missing metrics), not inapplicable."
+)
+THREE_VALUED_WITH_GROUPS = (
+    "The thresholds use three values. A threshold is unknown when the context does not supply its metric, false when "
+    "the supplied metric fails it, and true otherwise. A list of thresholds is false if one of them is false, else "
+    "unknown if one is unknown, else true. A group is false if its triggers do not hold; otherwise it takes the value of "
+    "its thresholds, or is true without any. The groups together are true if one of them is true, else unknown if one "
+    "is unknown, else false. If the triggers hold and neither the groups nor the thresholds are false, but one of them "
+    "is unknown, the principle is undetermined (`unknown_threshold_principles`, with the missing metrics of the unknown "
+    "parts), not inapplicable."
+)
+
+UNDETERMINED = (
+    "A principle is undetermined only when every other condition holds, including the in-force check. The engine then "
+    "reports it with `needs_more_information` instead of applying it or leaving it out."
+)
+
+# engine._applies_from and the upcoming branch of engine.evaluate.
+UPCOMING = (
+    "When every condition holds except the in-force check, even with the nexus or thresholds undetermined, the engine "
+    "lists the principle in `upcoming_principles` if a grounding it checks takes effect later: one whose source's status "
+    f"is {_code_list(UPCOMING_SOURCE_STATUSES)}, whose start date is after the evaluation date, and whose source's sunset "
+    "date, if any, is not before that start date. `applies_from` is the earliest such start date, and the entry's own "
+    "`needs_more_information` is true when the nexus or thresholds are undetermined. An upcoming principle does not "
+    "apply yet and adds no controls. Without such a grounding, the principle is left out."
 )
 
 # Prefix for Open LGRC identifiers that are not valid OSCAL tokens. Open LGRC identifiers never
@@ -288,8 +384,8 @@ def register_cli(formats: argparse._SubParsersAction) -> None:
 def cmd_oscal_catalog(args: argparse.Namespace) -> int:
     """Handle ``lgrc export oscal-catalog``. Returns the process exit code.
 
-    Every refusal prints ``FAILED: <reason>`` to standard error and returns 2. Nothing is written
-    unless the whole catalog was built.
+    Every refusal prints ``FAILED: <reason>`` to standard error and returns 2, and writes nothing:
+    no catalog, no temporary file and no directory.
     """
     graph_path = Path(args.graph)
     output = Path(args.output)
@@ -483,21 +579,25 @@ class _CatalogBuilder:
             lines.append("It applies when all of these hold:")
         lines.append("")
 
-        lines.append(f"- Jurisdictions: {', '.join(sorted(app['jurisdictions']))}.")
+        lines.append(f"- Jurisdictions: {', '.join(sorted(app['jurisdictions']))}. {FALLS_UNDER}")
         nexus = app.get("required_nexus", ["any"])
         if "any" in nexus:
-            lines.append("- Nexus: a jurisdiction or nexus code of the context falls under these jurisdictions.")
+            lines.append(
+                "- Nexus: a jurisdiction or nexus code of the context falls under these jurisdictions. The codes that do are the matched codes."
+            )
         else:
             lines.append(
-                f"- Nexus: a nexus code of the kind {' or '.join(sorted(nexus))} falls under these jurisdictions. If none does, "
-                "but the context omits at least one of these nexus kinds and one of its jurisdictions or nexus codes falls "
-                "under these jurisdictions, the principle is undetermined (`unknown_nexus_principles`), not inapplicable."
+                f"- Nexus: a nexus code of the kind {' or '.join(sorted(nexus))} falls under these jurisdictions, and the codes "
+                "that do are the matched codes. If none does, but the context lacks at least one of these nexus kinds and one of "
+                "its jurisdiction or nexus codes falls under these jurisdictions, the principle is undetermined "
+                "(`unknown_nexus_principles`), not inapplicable; the matched codes are then the context codes that fall under "
+                "these jurisdictions."
             )
         scope = app.get("transfer_scope", "any")
         if scope != "any":
             line = (
-                f"- Transfer scope: {scope}. The context's data flows, or the organization overlay's when the context lists "
-                "none, include a flow from one of these jurisdictions to a different jurisdiction."
+                f"- Transfer scope: {scope}. A data flow of the context, or of the organization overlay when the context lists "
+                "none, starts at a code that falls under these jurisdictions and ends at a different code."
             )
             if scope == "restricted_destination":
                 line += " The engine does not check whether the destination is restricted."
@@ -506,55 +606,52 @@ class _CatalogBuilder:
             lines.append(f"- Actor roles, any of: {', '.join(sorted(app['actor_roles']))}.")
         if app.get("ai_risk_tiers"):
             lines.append(f"- AI risk tiers, any of: {', '.join(sorted(app['ai_risk_tiers']))}.")
-        if app.get("conditions"):
-            lines.append(f"- Triggers: {_condition_text(app['conditions'])}.")
-        groups = app.get("any_of_groups") or []
+        lines.append(f"- Triggers: {_condition_text(app['conditions'])}.")
+        groups = sorted(app.get("any_of_groups") or [], key=_group_key)
         if groups:
-            alternatives = "; or ".join(f"({_condition_text(group)})" for group in sorted(groups, key=lambda g: json.dumps(g, sort_keys=True)))
-            lines.append(f"- Alternative triggers: if the triggers above do not hold, one of these groups suffices: {alternatives}.")
-        lines += self.in_effect_lines(principle)
+            alternatives = "; or ".join(f"({_group_text(group)})" for group in groups)
+            lines.append(
+                f"- Groups, at least one of which must hold as well: {alternatives}. A group holds when its triggers and its own thresholds hold."
+            )
         thresholds = app.get("thresholds") or []
         if thresholds:
-            rules = "; ".join(
-                f"{t['metric']} {THRESHOLD_SYMBOLS[t['op']]} {json.dumps(t['value'])}"
-                for t in sorted(thresholds, key=lambda t: (t["metric"], t["op"], t["value"]))
-            )
-            lines.append(
-                f"- Thresholds, all of: {rules}. If a metric the context supplies fails its threshold, the principle does not "
-                "apply; otherwise a metric the context does not supply leaves it undetermined (`unknown_threshold_principles`), "
-                "not inapplicable."
-            )
+            lines.append(f"- Thresholds, all of: {_thresholds_text(thresholds)}.")
+        lines += self.in_force_lines(principle)
 
-        lines += [
-            "",
-            "A principle is undetermined only when every other condition holds. The engine then reports it with "
-            "`needs_more_information` instead of applying it or leaving it out.",
-        ]
+        if thresholds or any(group.get("thresholds") for group in groups):
+            lines += ["", THREE_VALUED_WITH_GROUPS if groups else THREE_VALUED]
+        lines += ["", UNDETERMINED, "", UPCOMING]
         if app.get("sectors"):
             lines += ["", f"Sectors, for information only (the engine does not evaluate them): {', '.join(sorted(app['sectors']))}."]
         return _prose("\n".join(lines), f"applicability of {principle['id']}")
 
-    def in_effect_lines(self, principle: Mapping[str, Any]) -> list[str]:
-        """The in-effect rule of engine._source_in_effect, with the dates that apply to this principle."""
-        grounded = principle["grounded_in"]
-        mandating = [entry for entry in grounded if entry["relation"] == "mandates"]
-        entries = sorted(mandating or grounded, key=lambda g: (g["source_id"], g["relation"], g.get("ref", "")))
-        which = "grounding with the relation `mandates`" if mandating else "of its groundings (none has the relation `mandates`)"
-        lines = [
-            f"- In effect: at least one {which} is in force on the evaluation date. A grounding is in force when its source's "
-            "status is `in_force` or `amended`, the date is on or after the source's effective date and not after its sunset "
-            "date, if any, and every provision the grounding cites is already effective:"
-        ]
-        for entry in entries:
-            source = self.source(entry["source_id"])
-            text = f"{entry['source_id']}: status {source['status']}, effective from {source['effective_from']}"
-            if source.get("sunset_date"):
-                text += f" until {source['sunset_date']}"
-            for anchor_id in entry.get("anchor_ids", []):
-                anchor = self.anchor(entry["source_id"], anchor_id)
-                text += f"; {anchor['ref']} from {anchor.get('effective_date') or source['effective_from']}"
-            lines.append("  - " + _line(text, f"in-effect dates of {principle['id']}"))
-        return lines
+    def in_force_lines(self, principle: Mapping[str, Any]) -> list[str]:
+        """The in-force rule of engine.evaluate, with the facts of every grounding of this principle that it reads."""
+        entries = sorted(principle["grounded_in"], key=lambda g: (g["source_id"], g["relation"], g.get("ref", "")))
+        return [IN_FORCE_RULE] + ["  - " + _line(self.grounding_facts(entry), f"grounding of {principle['id']}") for entry in entries]
+
+    def grounding_facts(self, entry: Mapping[str, Any]) -> str:
+        """``<relation> <source>, relevant <scope>: status <status>, start date <date> (<dates it is the later of>)[, sunset date <date>]``."""
+        source = self.source(entry["source_id"])
+        jurisdiction = source["jurisdiction"]
+        if jurisdiction == WILDCARD:
+            relevant = f"to every matched code ({WILDCARD})"
+        elif entry["relation"] in VOLUNTARY_RELATIONS and source["authority_level"] in VOLUNTARY_AUTHORITY:
+            relevant = f"to every matched code (a voluntary framework from {jurisdiction})"
+        else:
+            relevant = f"when a matched code falls under {jurisdiction}"
+        # engine._entry_effective_date: the later of effective_from and the effective_date of every cited
+        # anchor; an anchor without one uses effective_from.
+        dates = [("source effective from", source["effective_from"])]
+        for anchor_id in entry.get("anchor_ids", []):
+            anchor = self.anchor(entry["source_id"], anchor_id)
+            dates.append((f"{anchor['ref']} from", anchor.get("effective_date") or source["effective_from"]))
+        start = max(dt.date.fromisoformat(date) for _, date in dates).isoformat()
+        text = f"{entry['relation']} {entry['source_id']}, relevant {relevant}: status {source['status']}, start date {start}"
+        text += f" ({'; '.join(f'{what} {date}' for what, date in dates)})"
+        if source.get("sunset_date"):
+            text += f", sunset date {source['sunset_date']}"
+        return text
 
     def conflict_control(self, conflict_id: str) -> dict[str, Any]:
         conflict = self.conflicts[conflict_id]
@@ -727,16 +824,20 @@ def _conflict_procedure(conflict: Mapping[str, Any]) -> str:
     selection = "the first matching path is selected" if strategy == "first_match" else "every matching path is selected"
     return (
         "Conflict-resolution rule, not a standalone control. The Open LGRC engine treats it as active for a context only "
-        f"when every principle in tension applies to that context{when}. If {potential_if}every principle in tension either "
-        "applies or is undetermined for a missing metric or nexus, with at least one undetermined, the engine lists the rule "
-        "in `potential_conflicts` instead of resolving it.\n\n"
+        f"when every principle in tension applies to that context{when}. If {potential_if}not every principle in tension "
+        "applies, the engine does not resolve the rule. It lists the rule in `potential_conflicts` when each of them applies "
+        "or is undetermined for a missing metric or nexus. It lists the rule in `upcoming_conflicts`, with the latest "
+        "`applies_from` of its upcoming principles, when each of them applies or is upcoming (`upcoming_principles`). A rule "
+        "with both undetermined and upcoming principles is in neither list.\n\n"
         "For an active rule, the effective risk appetite is the most conservative of the appetites in effect for the domains "
         "of the principles in tension. A domain's appetite is the more conservative of the one the context states and the one "
         "the organization overlay declares, and conservative when neither states one. The resolution paths are tried in "
-        "ascending order of their `priority` property. A path matches when its jurisdictions cover a jurisdiction or nexus "
-        "code of the context, its risk appetites include the effective appetite, its AI risk tiers, if any are listed, "
-        f"include the context's tier, and its trigger guard, if any, holds; {selection}. The required safeguards of each "
-        "selected path become required controls.\n\n"
+        "ascending order of their `priority` property, and paths with the same priority in the order of the record. A path "
+        "matches when a jurisdiction or nexus code of the context falls "
+        "under the path's jurisdictions (when one of them is the code itself, the code's country, a bloc that contains the "
+        "code or its country, or GLOBAL), its risk appetites include the effective appetite, its AI risk tiers, if any are "
+        f"listed, include the context's tier, and its trigger guard, if any, holds; {selection}. The required safeguards of "
+        "each selected path become required controls.\n\n"
         "A person must decide in each of the cases below. The engine sets `escalation_required` in the first three; the "
         "last is the escalation trigger as the record words it, which the engine does not evaluate."
     )
@@ -851,6 +952,24 @@ def _condition_text(block: Mapping[str, Any]) -> str:
     return "; ".join(clauses) if clauses else "none"
 
 
+def _thresholds_text(thresholds: Iterable[Mapping[str, Any]]) -> str:
+    """``metric >= value, ...``, in the order identity.canonicalize_thresholds gives."""
+    return ", ".join(f"{t['metric']} {THRESHOLD_SYMBOLS[t['op']]} {json.dumps(t['value'])}" for t in canonicalize_thresholds(list(thresholds)))
+
+
+def _group_key(group: Mapping[str, Any]) -> str:
+    """Sort key of an ``any_of_groups`` entry, the one identity.canonicalize_principle orders groups by."""
+    return json.dumps(canonicalize_condition_group(dict(group)), sort_keys=True)
+
+
+def _group_text(group: Mapping[str, Any]) -> str:
+    """A group's trigger lists and its own thresholds, for example ``all of a; thresholds m >= 5``."""
+    clauses = [_condition_text(group)] if any(group.get(key) for key in ("all_of", "any_of", "none_of")) else []
+    if group.get("thresholds"):
+        clauses.append(f"thresholds {_thresholds_text(group['thresholds'])}")
+    return "; ".join(clauses)
+
+
 def _source_remarks(source: Mapping[str, Any]) -> str:
     sections = []
     languages = sorted(source.get("languages") or [], key=lambda lang: (not lang["is_authoritative"], lang["code"], lang["url"]))
@@ -893,6 +1012,7 @@ def _metadata(compiled: Mapping[str, Any], reference_date: str, digest: str) -> 
         "version": "",
         "oscal-version": OSCAL_VERSION,
         "props": props,
+        "links": [dict(LICENSE_LINK)],
         "remarks": CATALOG_REMARKS,
     }
 
@@ -968,6 +1088,13 @@ def _join_with_and(items: list[str]) -> str:
 
 
 def _reference_date(compiled: Mapping[str, Any]) -> str:
+    """The graph's reference date, refused unless OSCAL accepts it in the timestamp ``<date>T00:00:00Z``.
+
+    metadata.last-modified is that timestamp. The date-time pattern of the OSCAL 1.2.3 catalog schema
+    accepts only the years 1900 to 2999, and no 29 February from 1900 to 1999: its leap-year rule
+    accepts 2000-02-29 and 2004-02-29 but not 1996-02-29. tests/test_export_oscal.py checks every
+    date from 1900-01-01 to 2999-12-31 against the vendored pattern.
+    """
     value = compiled.get("reference_date")
     try:
         if not isinstance(value, str) or not _ISO_DATE_RE.fullmatch(value):
@@ -978,9 +1105,15 @@ def _reference_date(compiled: Mapping[str, Any]) -> str:
             f"the compiled graph has no valid reference_date (found {value!r}); rebuild it with `lgrc build --reference-date YYYY-MM-DD`"
         ) from None
     if not 1900 <= date.year <= 2999:
-        # OSCAL's date-time pattern accepts the years 1900 to 2999 only, and last-modified is one.
-        raise OscalExportError(f"the reference_date {value!r} is outside the years 1900 to 2999 that OSCAL timestamps allow")
-    return date.isoformat()
+        refused = "accepts only the years 1900 to 2999"
+    elif date.year < 2000 and (date.month, date.day) == (2, 29):
+        refused = "accepts no 29 February in the years 1900 to 1999"
+    else:
+        return date.isoformat()
+    raise OscalExportError(
+        f"the reference_date {value!r} cannot be written as an OSCAL timestamp: the date-time pattern of the OSCAL "
+        f"{OSCAL_VERSION} schema {refused}. Rebuild the graph with another reference date (`lgrc build --reference-date YYYY-MM-DD`)."
+    )
 
 
 def _serialized_digest(compiled: Mapping[str, Any]) -> str:
@@ -1023,33 +1156,68 @@ def _check_ids(catalog: Mapping[str, Any]) -> None:
 
 
 def _check_output_path(output: Path, graph_path: Path) -> None:
-    if output.is_dir():
-        raise OscalExportError(f"--output {output} is a directory; give the path of the catalog file")
-    # realpath catches a path that only reaches the graph through a directory that does not exist
-    # yet (missing/../graph.json); samefile catches hard links and case-insensitive file systems.
-    if os.path.realpath(output) == os.path.realpath(graph_path) or (output.exists() and os.path.samefile(output, graph_path)):
-        raise OscalExportError(f"--output {output} is the compiled graph itself; writing there would replace the graph")
+    try:
+        if output.is_dir():
+            raise OscalExportError(f"--output {output} is a directory; give the path of the catalog file")
+        # realpath catches a path that only reaches the graph through a directory that does not exist
+        # yet (missing/../graph.json); samefile catches hard links and case-insensitive file systems.
+        if os.path.realpath(output) == os.path.realpath(graph_path) or (output.exists() and os.path.samefile(output, graph_path)):
+            raise OscalExportError(f"--output {output} is the compiled graph itself; writing there would replace the graph")
+    except OSError as exc:
+        # For example a file name that is too long, which Python 3.12 and earlier report from is_dir().
+        raise OscalExportError(f"could not write {output}: {exc.strerror or exc}") from exc
 
 
 def _write_atomically(output: Path, data: bytes) -> None:
     """Write ``data`` to ``output`` through a temporary file in the same directory.
 
-    The temporary file is renamed over ``output``, so no reader sees a partial catalog and a symlink
-    at ``output`` is replaced, not followed. Bytes are written, not text, so no platform newline
-    translation applies. Only the temporary file's name is random; the content never is.
+    Missing parent directories are created first. If the write fails, the temporary file and every
+    directory created here are removed again, so a refusal leaves nothing behind. The temporary file
+    has a short name of its own, so any output name the file system allows can be written. It is
+    renamed over ``output``, so no reader sees a partial catalog and a symlink at ``output`` is
+    replaced, not followed. Bytes are written, not text, so no platform newline translation applies.
+    Only the temporary file's name is random; the content never is.
     """
-    temporary = output.parent / f".{output.name}.{secrets.token_hex(8)}.tmp"
+    created: list[Path] = []
+    temporary: Path | None = None
     try:
-        output.parent.mkdir(parents=True, exist_ok=True)
-        with open(temporary, "xb") as handle:
+        _make_missing_directories(output.parent, created)
+        candidate = output.parent / f".lgrc-{secrets.token_hex(8)}.tmp"
+        with open(candidate, "xb") as handle:
+            temporary = candidate
             handle.write(data)
-        os.replace(temporary, output)
+        os.replace(candidate, output)
+        temporary = None
     except BaseException as exc:
-        with contextlib.suppress(OSError):
-            temporary.unlink()
+        if temporary is not None:
+            with contextlib.suppress(OSError):
+                temporary.unlink()
+        for directory in reversed(created):
+            with contextlib.suppress(OSError):
+                directory.rmdir()
         if isinstance(exc, OSError):
             raise OscalExportError(f"could not write {output}: {exc.strerror or exc}") from exc
         raise
+
+
+def _make_missing_directories(directory: Path, created: list[Path]) -> None:
+    """Create ``directory`` and its missing parents, appending each directory created here to ``created``.
+
+    A directory that another process creates in the meantime is used, but not recorded, so a failed
+    write never removes it.
+    """
+    missing: list[Path] = []
+    while not directory.exists() and directory.parent != directory:
+        missing.append(directory)
+        directory = directory.parent
+    for path in reversed(missing):
+        try:
+            path.mkdir()
+        except FileExistsError:
+            if not path.is_dir():
+                raise
+            continue
+        created.append(path)
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -1070,8 +1238,9 @@ def _reject_constant(name: str) -> Any:
 # The shape of a compiled Open LGRC 0.1 graph, restricted to what the export reads. Every
 # constraint is also one of the 0.1 content schemas (schemas/*.schema.json), or covers a field
 # that `lgrc build` always adds (uuid, schema_version, _compiled); tests/test_export_oscal.py
-# checks this against the schemas. The one addition is that a threshold value must be finite:
-# JSON has no NaN, but `lgrc build` writes one when a YAML file gives `.nan`.
+# checks this against the schemas. The one addition is that a threshold value must be finite. The
+# schemas say only "number"; the compiler refuses NaN and infinities too, so this matters only for
+# a graph that `lgrc build` did not write.
 
 _TEXT: dict[str, Any] = {"type": "string", "minLength": 1}
 _FLAG: dict[str, Any] = {"type": "boolean"}
@@ -1095,6 +1264,9 @@ def _record(required: Iterable[str] = (), **properties: Mapping[str, Any]) -> di
 
 
 _CONDITIONS = _record(all_of=_list(_TEXT, 1), any_of=_list(_TEXT, 1), none_of=_list(_TEXT, 1))
+_THRESHOLDS = _list(_record(("metric", "op", "value"), metric=_TEXT, op=_enum(THRESHOLD_SYMBOLS), value={"type": "number", "format": "finite"}), 1)
+# An entry of applicability.any_of_groups: trigger lists and thresholds of its own.
+_CONDITION_GROUP = _record(all_of=_list(_TEXT, 1), any_of=_list(_TEXT, 1), none_of=_list(_TEXT, 1), thresholds=_THRESHOLDS)
 _LIFECYCLE = _record(("volatility", "last_verified"), volatility=_TEXT, last_verified=_DATE, next_review_due=_DATE)
 _TTL_STATUS = _enum(("fresh", "overdue"))
 
@@ -1142,10 +1314,8 @@ _PRINCIPLE = _record(
         transfer_scope=_enum(("any", "cross_border_outbound", "restricted_destination")),
         actor_roles=_list(_TEXT, 1),
         conditions=_CONDITIONS,
-        any_of_groups=_list(_CONDITIONS, 1),
-        thresholds=_list(
-            _record(("metric", "op", "value"), metric=_TEXT, op=_enum(THRESHOLD_SYMBOLS), value={"type": "number", "format": "finite"}), 1
-        ),
+        any_of_groups=_list(_CONDITION_GROUP, 1),
+        thresholds=_THRESHOLDS,
         sectors=_list(_TEXT, 1),
         ai_risk_tiers=_list(_enum(AI_RISK_TIERS), 1),
     ),
@@ -1263,7 +1433,7 @@ _SOURCE = _record(
     sunset_date=_NULLABLE_DATE,
     phased_dates=_list(_record(("date", "milestone"), date=_DATE, milestone=_TEXT), 1),
     anchors=_list(_record(("anchor_id", "ref", "summary"), anchor_id=_TEXT, ref=_TEXT, summary=_TEXT, effective_date=_DATE), 1),
-    status=_enum(("proposed", "enacted", "in_force", "amended", "repealed", "superseded")),
+    status=_enum(("proposed", "enacted", "in_force", "amended", "repealed", "superseded", "current")),
     supersedes=_list(_TEXT, 1),
     superseded_by={"type": ["string", "null"], "minLength": 1},
     verification=_record(("method", "verified_at"), verified_at=_DATE, method=_TEXT),

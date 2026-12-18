@@ -39,6 +39,8 @@ from open_lgrc import cli
 from open_lgrc.constants import APPETITES, OPEN_LGRC_NAMESPACE
 from open_lgrc.engine import Graph, conflict_safeguard_ids, evaluate, principle_controls
 from open_lgrc.export import oscal
+from test_engine_workspace import MiniWorkspace, run
+from test_engine_workspace import context as mini_context
 
 FIXTURES = ROOT / "tests" / "fixtures" / "oscal"
 SCHEMA_PATH = FIXTURES / "oscal_catalog_schema.json"
@@ -590,19 +592,27 @@ def test_applicability_part_describes_what_the_engine_evaluates(graph):
 
     (part,) = child_parts(controls_by_class(document, "principle")["ai.bias-monitoring"], "applicability")
     conditions, after = part["prose"].split("It applies when all of these hold:\n\n")[1].split("\n\n", 1)
-    assert "  - eu.ai-act.2024: status in_force, effective from 2024-08-01; Art. 10(5) from 2026-08-02" in conditions.splitlines()
+    assert conditions.splitlines()[-2:] == [
+        oscal.IN_FORCE_RULE,
+        "  - mandates eu.ai-act.2024, relevant when a matched code falls under EEA: status in_force, start date 2026-08-02 "
+        "(source effective from 2024-08-01; Art. 10(5) from 2026-08-02)",
+    ]
     assert "(`unknown_nexus_principles`), not inapplicable" in conditions
     assert "Sectors" not in conditions  # informational, not a condition
-    assert after.endswith("Sectors, for information only (the engine does not evaluate them): health.")
+    assert after.split("\n\n") == [
+        oscal.UNDETERMINED,
+        oscal.UPCOMING,
+        "Sectors, for information only (the engine does not evaluate them): health.",
+    ]
 
     (part,) = child_parts(controls_by_class(document, "principle")["ets.sanctions-50pct-screening"], "applicability")
-    assert "- Thresholds, all of: sanctioned_ownership_pct >= 50." in part["prose"]
-    assert "(`unknown_threshold_principles`), not inapplicable" in part["prose"]
+    assert "- Thresholds, all of: sanctioned_ownership_pct >= 50." in part["prose"].splitlines()
+    assert oscal.THREE_VALUED in part["prose"].split("\n\n")
 
-    # Only groundings that mandate the principle count; nist.privacy.1.0 merely implements it.
+    # Every grounding is listed. Which of them the engine checks depends on the codes that match.
     (part,) = child_parts(controls_by_class(document, "principle")["priv.data-minimization"], "applicability")
-    listed = [line.split(":")[0].removeprefix("  - ") for line in part["prose"].splitlines() if line.startswith("  - ")]
-    assert listed == ["eu.gdpr.2016", "uk.uk-gdpr.2018"]
+    listed = [line.split(",")[0].removeprefix("  - ") for line in part["prose"].splitlines() if line.startswith("  - ")]
+    assert listed == ["mandates eu.gdpr.2016", "implements nist.privacy.1.0", "mandates uk.uk-gdpr.2018"]
 
 
 def test_only_mandating_groundings_keep_a_principle_in_effect(graph):
@@ -672,6 +682,314 @@ def test_a_path_without_priority_is_exported_with_the_priority_the_engine_uses(g
     assert schema_errors(validator, document) == []
     parts = child_parts(controls_by_class(document, "conflict")[CONFLICT_ID], "resolution-path")
     assert [(p["title"], prop_values(p, "priority")) for p in parts] == [(paths[1]["path_id"], ["2"]), (paths[0]["path_id"], ["1000"])]
+
+
+def _three_paths(graph: dict[str, Any], priorities: tuple[int | None, ...]) -> dict[str, Any]:
+    """The conflict with a third path copied from the second, the given priorities (None: no priority),
+    and every path matching the SaaS context, so that the engine selects all of them in its order."""
+    changed = copy.deepcopy(graph)
+    conflict = changed["conflicts"][CONFLICT_ID]
+    third = copy.deepcopy(conflict["resolution_paths"][1])
+    third["path_id"] = "third-path"
+    for safeguard in third["required_safeguards"]:
+        safeguard["safeguard_id"] += "-third"
+    conflict["resolution_paths"].append(third)
+    conflict["evaluation_strategy"] = "all_matching"
+    for path, priority in zip(conflict["resolution_paths"], priorities, strict=True):
+        path["risk_appetite_match"] = list(APPETITES)
+        path.pop("priority", None)
+        if priority is not None:
+            path["priority"] = priority
+    return changed
+
+
+@pytest.mark.parametrize(
+    ("priorities", "order"),
+    [
+        pytest.param((None, None, None), (0, 1, 2), id="no-path-has-a-priority"),
+        pytest.param((5, 5, 5), (0, 1, 2), id="all-paths-tied"),
+        pytest.param((7, 3, 3), (1, 2, 0), id="tie-before-a-higher-priority"),
+        pytest.param((None, 2, None), (1, 0, 2), id="a-priority-first-then-the-others-by-position"),
+    ],
+)
+def test_paths_without_a_priority_or_with_the_same_one_keep_their_order_in_the_record(graph, validator, priorities, order):
+    changed = _three_paths(graph, priorities)
+    paths = changed["conflicts"][CONFLICT_ID]["resolution_paths"]
+    document = oscal.build_catalog(changed)
+    assert schema_errors(validator, document) == []
+    control = controls_by_class(document, "conflict")[CONFLICT_ID]
+    (statement,) = child_parts(control, "statement")
+    assert "ascending order of their `priority` property, and paths with the same priority in the order of the record." in statement["prose"]
+    parts = child_parts(control, "resolution-path")
+    expected = [paths[index]["path_id"] for index in order]
+    assert [part["title"] for part in parts] == expected
+    # A path without a priority is exported with the one the engine uses: 1000 plus its position.
+    used = [priorities[index] if priorities[index] is not None else 1000 + index for index in order]
+    assert [prop_values(part, "priority") for part in parts] == [[str(priority)] for priority in used]
+    result = evaluate(Graph.from_compiled(changed), saas_context(), default_as_of=REF_DATE)
+    assert result["matched_conflicts"][0]["selected_paths"] == expected
+
+
+# The applicability prose against the engine, on small workspaces ------------------------------------
+#
+# These graphs come from tests/test_engine_workspace.py, not from the seed library, so they test the
+# rules the prose states and nothing else.
+
+EEA_LAW, GB_LAW, US_STANDARD = "test.eea-law.2018", "test.gb-law.2021", "test.us-standard.2020"
+LATER_ACT = "test.later-act.2026"
+
+
+def applicability_of(compiled: dict[str, Any], pid: str) -> str:
+    """The prose of the applicability part of principle ``pid`` in the export of ``compiled``."""
+    (part,) = child_parts(controls_by_class(oscal.build_catalog(copy.deepcopy(compiled)), "principle")[pid], "applicability")
+    return part["prose"]
+
+
+def grounding_lines(prose: str) -> list[str]:
+    return [line for line in prose.splitlines() if line.startswith("  - ")]
+
+
+def matched(compiled: dict[str, Any], *codes: str, **fields: Any) -> list[str]:
+    return run(compiled, mini_context(*codes, **fields))["matched_principles"]
+
+
+@pytest.fixture(scope="module")
+def groups_graph(tmp_path_factory) -> dict[str, Any]:
+    """priv.groups needs data_collection, one of two groups and employee_count >= 250."""
+    mini = MiniWorkspace(tmp_path_factory.mktemp("groups"))
+    mini.source(EEA_LAW, "EEA", effective_from="2018-05-25")
+    mini.principle(
+        "priv.groups",
+        ["EEA"],
+        [{"source_id": EEA_LAW}],
+        any_of_groups=[
+            {"any_of": ["model_testing"], "thresholds": [{"metric": "user_count", "op": "gte", "value": 1000}]},
+            {"all_of": ["sensitive_data"]},
+        ],
+        thresholds=[{"metric": "employee_count", "op": "gte", "value": 250}],
+    )
+    return mini.compiled()
+
+
+@pytest.fixture(scope="module")
+def grounded_graph(tmp_path_factory) -> dict[str, Any]:
+    """priv.minimize is scoped to the EEA and GB, grounded in an EEA law, a GB law and a voluntary US standard."""
+    mini = MiniWorkspace(tmp_path_factory.mktemp("grounded"))
+    mini.source(EEA_LAW, "EEA", effective_from="2018-05-25")
+    mini.source(GB_LAW, "GB", effective_from="2021-01-01")
+    mini.source(US_STANDARD, "US", type="standard", authority_level="standard", effective_from="2020-01-01")
+    mini.principle(
+        "priv.minimize",
+        ["EEA", "GB"],
+        [{"source_id": EEA_LAW}, {"source_id": GB_LAW}, {"source_id": US_STANDARD, "relation": "implements"}],
+    )
+    mini.source("test.us-ca-law.2020", "US-CA", effective_from="2020-01-01")
+    mini.principle("priv.california", ["US-CA"], [{"source_id": "test.us-ca-law.2020"}])
+    return mini.compiled()
+
+
+def test_the_prose_of_a_principle_with_groups(groups_graph, validator):
+    assert schema_errors(validator, oscal.build_catalog(copy.deepcopy(groups_graph))) == []
+    prose = applicability_of(groups_graph, "priv.groups")
+    conditions = prose.split("It applies when all of these hold:\n\n")[1].split("\n\n")[0].splitlines()
+    assert conditions[2:5] == [
+        "- Triggers: all of data_collection.",
+        "- Groups, at least one of which must hold as well: (all of sensitive_data); or (any of model_testing; thresholds "
+        "user_count >= 1000). A group holds when its triggers and its own thresholds hold.",
+        "- Thresholds, all of: employee_count >= 250.",
+    ]
+    assert conditions[5] == oscal.IN_FORCE_RULE
+    assert prose.split("\n\n")[3:6] == [oscal.THREE_VALUED_WITH_GROUPS, oscal.UNDETERMINED, oscal.UPCOMING]
+    assert oscal.THREE_VALUED not in prose
+    # The groups and their thresholds are listed in a fixed order, whatever their order in the record.
+    reordered = copy.deepcopy(groups_graph)
+    reordered["principles"]["priv.groups"]["applicability"]["any_of_groups"].reverse()
+    assert applicability_of(reordered, "priv.groups") == prose
+
+
+@pytest.mark.parametrize(
+    ("triggers", "metrics", "outcome"),
+    [
+        # The groups are required in addition to the triggers, not instead of them.
+        pytest.param(["data_collection"], {"employee_count": 300}, "inapplicable", id="triggers-without-a-group"),
+        pytest.param(["sensitive_data"], {"employee_count": 300}, "inapplicable", id="a-group-without-the-triggers"),
+        pytest.param(["data_collection", "sensitive_data"], {"employee_count": 300}, "applies", id="triggers-and-a-group"),
+        # A group whose triggers hold takes the value of its thresholds.
+        pytest.param(["data_collection", "model_testing"], {"employee_count": 300}, ["user_count"], id="group-threshold-unknown"),
+        pytest.param(["data_collection", "model_testing"], {"employee_count": 300, "user_count": 10}, "inapplicable", id="group-threshold-false"),
+        # One true group makes the groups true, so a metric only the other group needs is not missing.
+        pytest.param(["data_collection", "model_testing", "sensitive_data"], {"employee_count": 300}, "applies", id="one-true-group"),
+        pytest.param(["data_collection", "sensitive_data"], {}, ["employee_count"], id="threshold-unknown"),
+        # False wins over unknown.
+        pytest.param(["data_collection", "model_testing"], {"employee_count": 100}, "inapplicable", id="false-beats-unknown"),
+        # Both parts unknown: the missing metrics of both, sorted.
+        pytest.param(["data_collection", "model_testing"], {}, ["employee_count", "user_count"], id="both-parts-unknown"),
+    ],
+)
+def test_groups_and_thresholds_are_evaluated_as_the_prose_says(groups_graph, triggers, metrics, outcome):
+    result = run(groups_graph, mini_context("DE", triggers=triggers, metrics=metrics))
+    unknown = {entry["principle_id"]: entry["missing_metrics"] for entry in result["unknown_threshold_principles"]}
+    if outcome == "applies":
+        assert (result["matched_principles"], unknown) == (["priv.groups"], {})
+    elif outcome == "inapplicable":
+        assert (result["matched_principles"], unknown) == ([], {})
+    else:
+        assert (result["matched_principles"], unknown) == ([], {"priv.groups": outcome})
+
+
+def test_the_prose_lists_every_grounding_with_the_codes_it_is_relevant_to(grounded_graph):
+    prose = applicability_of(grounded_graph, "priv.minimize")
+    assert oscal.IN_FORCE_RULE in prose.splitlines()
+    assert grounding_lines(prose) == [
+        "  - mandates test.eea-law.2018, relevant when a matched code falls under EEA: status in_force, start date 2018-05-25 "
+        "(source effective from 2018-05-25; Art. 1 from 2018-05-25)",
+        "  - mandates test.gb-law.2021, relevant when a matched code falls under GB: status in_force, start date 2021-01-01 "
+        "(source effective from 2021-01-01; Art. 1 from 2021-01-01)",
+        "  - implements test.us-standard.2020, relevant to every matched code (a voluntary framework from US): status in_force, "
+        "start date 2020-01-01 (source effective from 2020-01-01; Art. 1 from 2020-01-01)",
+    ]
+
+
+def test_the_engine_checks_and_cites_the_groundings_relevant_to_the_matched_codes(grounded_graph):
+    def cited(result: dict[str, Any]) -> list[str]:
+        return [citation["source_id"] for citation in result["citations"]]
+
+    # A voluntary framework is relevant everywhere; each law only where a matched code falls under it.
+    assert cited(run(grounded_graph, mini_context("DE"))) == [EEA_LAW, US_STANDARD]
+    assert cited(run(grounded_graph, mini_context("GB"))) == [GB_LAW, US_STANDARD]
+    # Among the relevant groundings the mandating ones decide: without the EEA law, nothing applies in
+    # Germany, although the GB law and the voluntary standard are in force.
+    repealed = copy.deepcopy(grounded_graph)
+    repealed["sources"][EEA_LAW]["status"] = "repealed"
+    assert matched(repealed, "DE") == []
+    assert matched(repealed, "GB") == ["priv.minimize"]
+    # Without a relevant grounding, every grounding is checked and a notice says so.
+    moved = copy.deepcopy(grounded_graph)
+    principle = moved["principles"]["priv.minimize"]
+    principle["grounded_in"] = [entry for entry in principle["grounded_in"] if entry["source_id"] != US_STANDARD]
+    moved["sources"][GB_LAW]["jurisdiction"] = "JP"
+    assert "relevant when a matched code falls under JP" in grounding_lines(applicability_of(moved, "priv.minimize"))[1]
+    result = run(moved, mini_context("GB"))
+    assert result["matched_principles"] == ["priv.minimize"]
+    assert (
+        "principle priv.minimize: none of its sources is scoped to GB; its in-force check and citations use all of its sources"
+        in result["jurisdiction_notices"]
+    )
+
+
+def test_a_subdivision_falls_under_its_country_and_a_country_not_under_its_subdivisions(grounded_graph):
+    assert oscal.FALLS_UNDER in applicability_of(grounded_graph, "priv.california")
+    assert matched(grounded_graph, "DE-BY") == ["priv.minimize"]  # through DE, which the EEA contains
+    assert run(grounded_graph, mini_context("DE-BY"))["citations"][0]["source_id"] == EEA_LAW
+    assert matched(grounded_graph, "GB-SCT") == ["priv.minimize"]
+    assert matched(grounded_graph, "EU") == ["priv.minimize"]  # every member of the EU is in the EEA
+    assert matched(grounded_graph, "US-CA") == ["priv.california"]
+    assert matched(grounded_graph, "US") == []
+    assert matched(grounded_graph, "US-NY") == []
+
+
+def test_a_current_guidance_document_counts_as_in_force(tmp_path, validator):
+    mini = MiniWorkspace(tmp_path / "workspace")
+    mini.source("test.eea-guidance.2020", "EEA", type="guidance", authority_level="persuasive", status="current", effective_from="2020-01-01")
+    mini.principle("priv.guided", ["EEA"], [{"source_id": "test.eea-guidance.2020"}])
+    compiled = mini.compiled()
+    document = oscal.build_catalog(copy.deepcopy(compiled))
+    assert schema_errors(validator, document) == []
+    assert prop_values(resource_of(document, "test.eea-guidance.2020"), "status") == ["current"]
+    prose = applicability_of(compiled, "priv.guided")
+    assert grounding_lines(prose) == [
+        "  - mandates test.eea-guidance.2020, relevant when a matched code falls under EEA: status current, start date 2020-01-01 "
+        "(source effective from 2020-01-01; Art. 1 from 2020-01-01)"
+    ]
+    assert matched(compiled, "DE") == ["priv.guided"]
+
+
+def test_the_prose_names_the_statuses_and_frameworks_the_engine_uses():
+    # Generated from the engine's constants; a change there must show up here and in the docs.
+    assert "source's status is `amended`, `current` or `in_force` and" in oscal.IN_FORCE_RULE
+    assert "when it implements or recommends a source whose authority level is `best_practice` or `standard`," in oscal.IN_FORCE_RULE
+    assert "source's status is `amended`, `current`, `enacted` or `in_force`," in oscal.UPCOMING
+
+
+def test_the_start_date_in_the_prose_is_the_date_the_engine_applies_the_principle_from(tmp_path):
+    mini = MiniWorkspace(tmp_path / "workspace")
+    anchors = [
+        {"anchor_id": "art-1", "ref": "Art. 1", "summary": "A provision that applies later.", "effective_date": "2027-03-01"},
+        {"anchor_id": "art-2", "ref": "Art. 2", "summary": "A provision without a date of its own."},
+    ]
+    mini.source(LATER_ACT, "EEA", effective_from="2026-06-01", anchors=anchors, sunset_date="2030-12-31")
+    mini.principle("priv.later", ["EEA"], [{"source_id": LATER_ACT, "anchor_ids": ["art-1", "art-2"]}])
+    compiled = mini.compiled()
+    assert grounding_lines(applicability_of(compiled, "priv.later")) == [
+        "  - mandates test.later-act.2026, relevant when a matched code falls under EEA: status in_force, start date 2027-03-01 "
+        "(source effective from 2026-06-01; Art. 1 from 2027-03-01; Art. 2 from 2026-06-01), sunset date 2030-12-31"
+    ]
+    before = run(compiled, mini_context("DE", as_of="2027-02-28"))
+    assert before["matched_principles"] == []
+    assert before["upcoming_principles"] == [{"principle_id": "priv.later", "applies_from": "2027-03-01", "needs_more_information": False}]
+    assert matched(compiled, "DE", as_of="2027-03-01") == ["priv.later"]
+    assert matched(compiled, "DE", as_of="2030-12-31") == ["priv.later"]
+    after = run(compiled, mini_context("DE", as_of="2031-01-01"))
+    assert (after["matched_principles"], after["upcoming_principles"]) == ([], [])
+
+
+@pytest.mark.parametrize("scope", ["cross_border_outbound", "restricted_destination"])
+def test_the_transfer_scope_is_described_as_the_engine_checks_it(tmp_path, scope):
+    mini = MiniWorkspace(tmp_path / "workspace")
+    mini.source(EEA_LAW, "EEA", effective_from="2018-05-25")
+    mini.principle("priv.transfer", ["EEA"], [{"source_id": EEA_LAW}], transfer_scope=scope)
+    compiled = mini.compiled()
+    (line,) = [line for line in applicability_of(compiled, "priv.transfer").splitlines() if line.startswith("- Transfer scope:")]
+    expected = (
+        f"- Transfer scope: {scope}. A data flow of the context, or of the organization overlay when the context lists none, "
+        "starts at a code that falls under these jurisdictions and ends at a different code."
+    )
+    if scope == "restricted_destination":
+        expected += " The engine does not check whether the destination is restricted."
+    assert line == expected
+
+    def applies(*flows: tuple[str, str]) -> bool:
+        return matched(compiled, "DE", data_flows=[{"from": source, "to": destination} for source, destination in flows]) == ["priv.transfer"]
+
+    assert not applies()
+    assert not applies(("DE", "DE"))  # it does not end at a different code
+    assert not applies(("US", "DE"))  # it does not start under the EEA
+    # Any other destination counts: one inside the EEA, and even a different code of the same country.
+    assert applies(("DE", "FR")) and applies(("DE", "US")) and applies(("DE-BY", "DE"))
+
+
+def test_conflict_statements_describe_upcoming_conflicts_and_path_jurisdictions(tmp_path):
+    mini = MiniWorkspace(tmp_path / "workspace")
+    anchors = [{"anchor_id": "art-1", "ref": "Art. 1", "summary": "A provision that applies later.", "effective_date": "2027-03-01"}]
+    mini.source(EEA_LAW, "EEA", effective_from="2018-05-25")
+    mini.source(LATER_ACT, "EEA", effective_from="2026-06-01", anchors=anchors)
+    mini.principle("priv.now", ["EEA"], [{"source_id": EEA_LAW}])
+    mini.principle("ai.later", ["EEA"], [{"source_id": LATER_ACT}])
+    mini.conflict("conflict.now-vs-later", ["priv.now", "ai.later"])
+    compiled = mini.compiled()
+    compiled["conflicts"]["conflict.now-vs-later"]["resolution_paths"][0]["applies_to_jurisdictions"] = ["EEA"]
+    (statement,) = child_parts(controls_by_class(oscal.build_catalog(copy.deepcopy(compiled)), "conflict")["conflict.now-vs-later"], "statement")
+    assert (
+        "It lists the rule in `upcoming_conflicts`, with the latest `applies_from` of its upcoming principles, when each of them "
+        "applies or is upcoming (`upcoming_principles`). A rule with both undetermined and upcoming principles is in neither list."
+    ) in statement["prose"]
+    assert (
+        "A path matches when a jurisdiction or nexus code of the context falls under the path's jurisdictions (when one of them "
+        "is the code itself, the code's country, a bloc that contains the code or its country, or GLOBAL)"
+    ) in statement["prose"]
+
+    result = run(compiled, mini_context("DE-BY"))
+    assert result["upcoming_conflicts"] == [{"conflict_id": "conflict.now-vs-later", "applies_from": "2027-03-01"}]
+    assert (result["matched_conflicts"], result["potential_conflicts"], result["escalation_required"]) == ([], [], False)
+    # From that date the conflict is active, and its path, scoped to the EEA, matches the subdivision DE-BY.
+    result = run(compiled, mini_context("DE-BY", as_of="2027-03-01"))
+    assert [conflict["selected_paths"] for conflict in result["matched_conflicts"]] == [["first-prevails"]]
+    # With one principle undetermined and the other upcoming, the conflict is in neither list.
+    mixed = copy.deepcopy(compiled)
+    mixed["principles"]["priv.now"]["applicability"]["thresholds"] = [{"metric": "user_count", "op": "gte", "value": 10}]
+    result = run(mixed, mini_context("DE"))
+    assert result["unknown_threshold_principles"] == [{"principle_id": "priv.now", "missing_metrics": ["user_count"]}]
+    assert (result["potential_conflicts"], result["upcoming_conflicts"]) == ([], [])
 
 
 # Determinism and the CLI -------------------------------------------------------------------------
@@ -754,15 +1072,85 @@ def test_cli_replaces_a_symlink_at_the_output_path_instead_of_writing_through_it
     assert sorted(p.name for p in tmp_path.iterdir()) == ["catalog.json", "precious.txt"]
 
 
-def test_a_failed_write_reports_failed_and_leaves_no_file(tmp_path, capsys, monkeypatch):
+def export_to(output: Path) -> int:
+    return cli.main(["export", "oscal-catalog", "--graph", str(GRAPH_PATH), "--output", str(output)])
+
+
+def files_under(directory: Path) -> list[str]:
+    return sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*"))
+
+
+def test_a_failed_write_reports_failed_and_leaves_nothing(tmp_path, capsys, monkeypatch):
     def refuse(source: Any, destination: Any) -> None:
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr(oscal.os, "replace", refuse)
-    output = tmp_path / "out" / "catalog.json"
-    assert cli.main(["export", "oscal-catalog", "--graph", str(GRAPH_PATH), "--output", str(output)]) == 2
+    (tmp_path / "existing").mkdir()
+    output = tmp_path / "existing" / "new" / "nested" / "catalog.json"
+    assert export_to(output) == 2
     assert capsys.readouterr().err == f"FAILED: could not write {output}: Permission denied\n"
-    assert list(output.parent.iterdir()) == []
+    # The temporary file and the two directories the export created are removed; the one that was there stays.
+    assert files_under(tmp_path) == ["existing"]
+
+
+def test_a_directory_that_cannot_be_created_leaves_no_other_directory(tmp_path, capsys, monkeypatch):
+    real_mkdir = Path.mkdir
+
+    def mkdir(self: Path, *args: Any, **kwargs: Any) -> None:
+        if self.name == "second":
+            raise PermissionError(13, "Permission denied")
+        real_mkdir(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+    output = tmp_path / "first" / "second" / "catalog.json"
+    assert export_to(output) == 2
+    assert capsys.readouterr().err == f"FAILED: could not write {output}: Permission denied\n"
+    assert files_under(tmp_path) == []
+
+
+def test_a_directory_made_by_someone_else_meanwhile_is_kept_after_a_failure(tmp_path, capsys, monkeypatch):
+    real_mkdir = Path.mkdir
+
+    def mkdir(self: Path, *args: Any, **kwargs: Any) -> None:
+        if self.name == "shared":
+            real_mkdir(self)  # another process creates it first
+        real_mkdir(self, *args, **kwargs)
+
+    def refuse(source: Any, destination: Any) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "mkdir", mkdir)
+    monkeypatch.setattr(oscal.os, "replace", refuse)
+    output = tmp_path / "shared" / "mine" / "catalog.json"
+    assert export_to(output) == 2
+    assert capsys.readouterr().err == f"FAILED: could not write {output}: Permission denied\n"
+    assert files_under(tmp_path) == ["shared"]
+
+
+def test_a_long_file_name_is_written_through_a_short_temporary_name(tmp_path, capsys, monkeypatch):
+    renamed: list[tuple[Path, Path]] = []
+    real_replace = oscal.os.replace
+
+    def replace(source: Any, destination: Any) -> None:
+        renamed.append((Path(source), Path(destination)))
+        real_replace(source, destination)
+
+    monkeypatch.setattr(oscal.os, "replace", replace)
+    output = tmp_path / "out" / ("c" * 245 + ".json")
+    assert len(output.name) == 250
+    assert export_to(output) == 0
+    ((temporary, destination),) = renamed
+    assert destination == output and temporary.parent == output.parent
+    assert re.fullmatch(r"\.lgrc-[0-9a-f]{16}\.tmp", temporary.name)
+    assert json.loads(output.read_text(encoding="utf-8"))["catalog"]["uuid"]
+    assert files_under(tmp_path) == ["out", f"out/{output.name}"]
+
+
+def test_a_file_name_the_file_system_refuses_leaves_nothing(tmp_path, capsys):
+    output = tmp_path / "new" / ("x" * 300 + ".json")
+    assert export_to(output) == 2
+    assert capsys.readouterr().err == f"FAILED: could not write {output}: File name too long\n"
+    assert files_under(tmp_path) == []
 
 
 def test_catalog_uuid_follows_the_content(graph):
@@ -842,7 +1230,21 @@ REFUSED_GRAPHS = [
     ),
     pytest.param(lambda g: _drop(g["sources"]["eu.gdpr.2016"], "_compiled"), "'_compiled' is a required property", id="source-not-compiled"),
     pytest.param(lambda g: g["sources"].update({"EU GDPR": g["sources"]["eu.gdpr.2016"]}), "'EU GDPR' is not a valid source id", id="bad-source-key"),
-    pytest.param(lambda g: g.update(reference_date="1850-01-01"), "outside the years 1900 to 2999", id="reference-date-1850"),
+    pytest.param(
+        lambda g: g["sources"]["eu.gdpr.2016"].update(status="valid"),
+        "graph.sources['eu.gdpr.2016'].status: 'valid' is not one of",
+        id="unknown-status",
+    ),
+    pytest.param(
+        lambda g: _principle(g)["applicability"].update(
+            any_of_groups=[{"all_of": ["bias_testing"], "thresholds": [{"metric": "m", "op": "approx", "value": 1}]}]
+        ),
+        "graph.principles['priv.data-minimization'].applicability.any_of_groups[0].thresholds[0].op: 'approx' is not one of",
+        id="group-threshold-operator",
+    ),
+    pytest.param(lambda g: g.update(reference_date="1850-01-01"), "accepts only the years 1900 to 2999", id="reference-date-1850"),
+    pytest.param(lambda g: g.update(reference_date="3000-01-01"), "accepts only the years 1900 to 2999", id="reference-date-3000"),
+    pytest.param(lambda g: g.update(reference_date="1996-02-29"), "accepts no 29 February in the years 1900 to 1999", id="reference-date-1996-02-29"),
 ]
 
 
@@ -885,6 +1287,87 @@ def test_non_finite_threshold_values_are_refused(graph, tmp_path, capsys):
     assert code == 2
     assert err.startswith("FAILED: ") and "NaN is not a JSON number" in err
     assert not output.parent.exists()
+
+
+def _replace_first(old: str, new: str) -> Callable[[str], str]:
+    """A change of a graph file's text that replaces the first ``old`` with ``new``."""
+
+    def change(text: str) -> str:
+        assert old in text
+        return text.replace(old, new, 1)
+
+    return change
+
+
+@pytest.mark.parametrize(
+    ("change", "key"),
+    [
+        pytest.param(_replace_first('"schema_version": "0.1"', '"schema_version": "0.1", "schema_version": "9.9"'), "schema_version", id="top-level"),
+        # Read naively, the second value would win and turn a statutory floor into a waivable control.
+        pytest.param(_replace_first('"waivable": false', '"waivable": false, "waivable": true'), "waivable", id="inside-a-counsel-control"),
+    ],
+)
+def test_a_graph_file_with_a_repeated_key_is_refused(tmp_path, capsys, change, key):
+    graph_path = tmp_path / "graph.json"
+    graph_path.write_text(change(GRAPH_PATH.read_text(encoding="utf-8")), encoding="utf-8")
+    with pytest.raises(oscal.OscalExportError, match=re.escape(f"cannot be read as a compiled graph: duplicate JSON key {key!r}")):
+        oscal.load_compiled_graph(graph_path)
+    output = tmp_path / "out" / "catalog.json"
+    assert cli.main(["export", "oscal-catalog", "--graph", str(graph_path), "--output", str(output)]) == 2
+    assert capsys.readouterr().err == f"FAILED: {graph_path} cannot be read as a compiled graph: duplicate JSON key {key!r}\n"
+    assert files_under(tmp_path) == ["graph.json"]
+
+
+def test_non_finite_threshold_values_of_a_group_are_refused(graph):
+    changed = copy.deepcopy(graph)
+    group = {"all_of": ["bias_testing"], "thresholds": [{"metric": "authorized_users_count", "op": "gte", "value": float("inf")}]}
+    _principle(changed)["applicability"]["any_of_groups"] = [group]
+    with pytest.raises(oscal.OscalExportError, match=r"any_of_groups\[0\]\.thresholds\[0\]\.value: inf is not a 'finite'"):
+        oscal.build_catalog(changed)
+
+
+def test_the_reference_date_guard_accepts_exactly_the_dates_the_oscal_pattern_accepts(schema):
+    pattern = _compiled_pattern(schema["definitions"]["DateTimeWithTimezoneDatatype"]["pattern"])
+    refused_by_pattern: list[str] = []
+    refused_by_guard: list[str] = []
+    day, last = dt.date(1900, 1, 1), dt.date(2999, 12, 31)
+    while day <= last:
+        value = day.isoformat()
+        if pattern.search(f"{value}T00:00:00Z") is None:
+            refused_by_pattern.append(value)
+        try:
+            oscal._reference_date({"reference_date": value})
+        except oscal.OscalExportError:
+            refused_by_guard.append(value)
+        day += dt.timedelta(days=1)
+    assert refused_by_guard == refused_by_pattern
+    # The pattern's leap-year rule leaves out the 1900s: no 29 February from 1904 to 1996 is accepted.
+    assert refused_by_pattern == [f"{year}-02-29" for year in range(1904, 2000, 4)]
+    for value in ("0001-01-01", "1899-12-31", "3000-01-01", "9999-12-31"):
+        assert pattern.search(f"{value}T00:00:00Z") is None
+        with pytest.raises(oscal.OscalExportError, match="accepts only the years 1900 to 2999"):
+            oscal._reference_date({"reference_date": value})
+
+
+def test_a_reference_date_oscal_cannot_write_is_refused_with_a_clear_message(graph, tmp_path, capsys):
+    changed = copy.deepcopy(graph)
+    changed["reference_date"] = "1996-02-29"
+    code, err, output = export_with_cli(tmp_path, capsys, changed)
+    assert code == 2
+    assert err == (
+        "FAILED: the reference_date '1996-02-29' cannot be written as an OSCAL timestamp: the date-time pattern of the OSCAL "
+        "1.2.3 schema accepts no 29 February in the years 1900 to 1999. Rebuild the graph with another reference date "
+        "(`lgrc build --reference-date YYYY-MM-DD`).\n"
+    )
+    assert files_under(tmp_path) == ["graph.json"]
+
+
+def test_a_leap_day_the_oscal_pattern_accepts_is_exported(graph, validator):
+    changed = copy.deepcopy(graph)
+    changed["reference_date"] = "2000-02-29"
+    document = oscal.build_catalog(changed)
+    assert schema_errors(validator, document) == []
+    assert document["catalog"]["metadata"]["last-modified"] == "2000-02-29T00:00:00Z"
 
 
 def test_an_unexpected_mapping_error_is_reported_as_an_export_error(graph, monkeypatch, tmp_path, capsys):
@@ -1121,6 +1604,61 @@ def test_the_namespace_is_a_urn_and_the_repository_url_is_one_constant():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     homepages = re.findall(r'^Homepage = "([^"]+)"$', pyproject, flags=re.MULTILINE)
     assert homepages == [oscal.REPOSITORY_URL]
+
+
+def test_every_reference_to_the_repository_names_the_open_lgrc_organization(document):
+    assert oscal.REPOSITORY_URL == "https://github.com/open-lgrc/open-lgrc"
+    metadata = json.dumps(document["catalog"]["metadata"])
+    assert oscal.REPOSITORY_URL in metadata
+    texts = {
+        "metadata": metadata,
+        "docs": DOCS_PATH.read_text(encoding="utf-8"),
+        **{path.name: path.read_text(encoding="utf-8") for path in Path(oscal.__file__).parent.glob("*.py")},
+    }
+    assert oscal.REPOSITORY_URL in texts["docs"]
+    for where, text in texts.items():
+        # Any GitHub address of an open-lgrc repository, for example one under a personal account.
+        assert set(re.findall(r"github\.com/[A-Za-z0-9_.-]+/open-lgrc\b", text)) <= {"github.com/open-lgrc/open-lgrc"}, where
+
+
+def test_the_metadata_states_the_content_license(document, validator):
+    metadata = document["catalog"]["metadata"]
+    assert metadata["links"] == [
+        {
+            "href": "https://creativecommons.org/licenses/by/4.0/",
+            "rel": "license",
+            "text": "CC BY 4.0. Credit: Open LGRC contributors, https://github.com/open-lgrc/open-lgrc",
+        }
+    ]
+    assert metadata["remarks"].endswith(
+        "License: this catalog is licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), like the compiled "
+        'graph it is made from. Credit "Open LGRC contributors, https://github.com/open-lgrc/open-lgrc". The source records '
+        "that the back-matter resources describe are also published under CC0 1.0 "
+        "(https://creativecommons.org/publicdomain/zero/1.0/) in that repository."
+    )
+    # The schema checks the link: rel must be a token, and metadata has no field of its own for a license.
+    assert schema_errors(validator, document) == []
+    not_a_token = copy.deepcopy(document)
+    not_a_token["catalog"]["metadata"]["links"][0]["rel"] = "content license"
+    assert schema_errors(validator, not_a_token)
+    invented = copy.deepcopy(document)
+    invented["catalog"]["metadata"]["license"] = "CC-BY-4.0"
+    assert schema_errors(validator, invented)
+
+
+def test_the_stated_license_is_the_one_the_repository_gives_the_content():
+    """The catalog is made from the compiled graph (dist/), and its back matter from the source records."""
+    annotations = (ROOT / "REUSE.toml").read_text(encoding="utf-8").split("[[annotations]]")
+
+    def license_of(path: str) -> str:
+        (annotation,) = [text for text in annotations if f'"{path}"' in text]
+        (identifier,) = re.findall(r'SPDX-License-Identifier = "([^"]+)"', annotation)
+        return identifier
+
+    assert license_of("dist/**") == "CC-BY-4.0"
+    assert license_of("library/sources/**") == "CC0-1.0"
+    adr = (ROOT / "docs" / "adr" / "0006-separate-licenses-for-code-and-content.md").read_text(encoding="utf-8")
+    assert f'The attribution for CC BY 4.0 material is "{oscal.ATTRIBUTION}".' in adr
 
 
 # The documentation ----------------------------------------------------------------------------------
