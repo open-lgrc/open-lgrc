@@ -18,6 +18,9 @@
 - [ ] `provenance.ai_assisted` is `true` if AI tools helped draft the content
 - [ ] A golden eval covers the new or changed behavior
 - [ ] Commits are signed off (`git commit -s`) under the Developer Certificate of Origin
+- [ ] If AI tools helped, a commit trailer names them and I checked their output against the authentic text
+- [ ] No text copied from restricted sources (ISO or IEC standards, the Secure Controls Framework, CC BY-SA lists, AGPL libraries)
+- [ ] No confidential or privileged information; examples are synthetic
 
 ## Jurisdictions affected
 

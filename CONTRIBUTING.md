@@ -63,8 +63,32 @@ Contributions are accepted under the [Developer Certificate of Origin 1.1](https
 git commit -s -m "your message"
 ```
 
-The sign-off certifies that you wrote the contribution or otherwise have the right to submit it under the project's license.
+The sign-off certifies that you wrote the contribution or otherwise have the right to submit it under the license of the files you change.
+
+## AI assistance
+
+You may use AI tools. You stay accountable for what you submit:
+
+- Sign off the commit yourself, and name the tool in a commit trailer, for example `Assisted-by: <tool and model>`.
+- Check that the tool's terms let you contribute its output under this project's licenses.
+- Do not submit text the tool reproduced from third-party works.
+- Check every legal statement by hand against the authentic text before you set `verification.method` or `review.method` to anything other than `ai_assisted_draft`.
+
+## Third-party material
+
+- Legislation, regulations and judgments can be cited and summarized. Link to the official text instead of copying it.
+- Do not paste text from ISO or IEC standards, the Secure Controls Framework, CC BY-SA lists such as the OWASP Top 10, or AGPL-licensed libraries such as CISO Assistant's. Refer to them by identifier only.
+- Regulator guidance can carry its own copyright. Summarize it and link to it.
+- Never submit confidential or privileged information, including client matters. Examples must be synthetic.
+
+See [landscape.md](docs/landscape.md#licensing-boundaries) for the reasons.
 
 ## License
 
-By contributing, you agree that your contribution is licensed under the [Apache License 2.0](LICENSE).
+Your contribution is licensed under the license of the path it changes, as recorded in [REUSE.toml](REUSE.toml) and explained in [ADR 6](docs/adr/0006-separate-licenses-for-code-and-content.md):
+
+| Paths | License |
+|---|---|
+| `library/principles/`, `library/conflicts/`, `evals/`, `dist/` | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) |
+| `library/sources/`, `taxonomy/`, `examples/` | [CC0 1.0](LICENSES/CC0-1.0.txt) |
+| Everything else: code, schemas, tests, documentation | [Apache License 2.0](LICENSE) |

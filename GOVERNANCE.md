@@ -19,7 +19,7 @@ Every principle has a `maturity`, and every source and principle records how it 
 |---|---|---|
 | `community` | A proposal. It may be incomplete or untested. | Anyone |
 | `beta` | Complete, schema-valid, covered by golden evals. Checked by a maintainer, or drafted with AI assistance and disclosed as such. | A maintainer |
-| `stable` | Checked against the official text by a qualified legal reviewer for its jurisdictions. | A maintainer, after the review is recorded in the principle's `review` block |
+| `stable` | Checked against the official text by a qualified legal reviewer for its jurisdictions who did not write the record. | A maintainer, after the review is recorded in the principle's `review` block |
 
 The check is recorded as `verification.method` on sources and `review.method` on principles:
 
@@ -27,7 +27,7 @@ The check is recorded as `verification.method` on sources and `review.method` on
 - `maintainer_review`: a maintainer checked it against the official text.
 - `qualified_review`: a legally qualified reviewer for that jurisdiction checked it against the official text.
 
-The compiler refuses a `stable` principle without a `qualified_review`. A review confirms that a record accurately reflects the cited texts. It is not legal advice to anyone and creates no lawyer-client relationship.
+The compiler refuses a `stable` principle without a `qualified_review`. The reviewer must not be an author of the record; maintainers check this when they set `stable`. Each review records its date, and the record is reviewed again by its `next_review_due` date. A review confirms that a record accurately reflects the cited texts. It is not legal advice to anyone and creates no lawyer-client relationship.
 
 ## AI assistance
 
@@ -39,12 +39,22 @@ AI tools may help draft content and code. Their use must be disclosed: `provenan
 - **Specification changes** (schemas, taxonomies, engine semantics). Open a *Specification change* issue. It stays open for public comment for at least 7 days before a pull request is merged. While the specification is `0.x`, breaking changes ship only in a new minor version and are listed in the [CHANGELOG](CHANGELOG.md).
 - **Disagreements.** The maintainers decide and write down the reasons in the issue, or in an architecture decision record under [`docs/adr/`](docs/adr/).
 
+## Participation
+
+- **Personal capacity.** Maintainers, reviewers and contributors take part in a personal capacity. Their contributions do not state the views of their employers or clients.
+- **Conflicts of interest.** Disclose any interest in a change you review or decide, for example a client, employer or product affected by it, and step back from deciding it.
+- **Nothing confidential.** Discussions, issues and pull requests are public. Never share confidential or privileged information, including client matters. Examples must be synthetic.
+
+## Appeals
+
+You can ask for any maintainer decision to be reconsidered by commenting on the issue or pull request, or by opening a new issue, within 30 days. A maintainer answers in writing within 14 days. Once there is more than one maintainer, the maintainer who made the original decision does not decide the appeal alone.
+
 ## Toward neutral governance
 
 The goal is a project that no single company or person controls. When at least three maintainers from different organizations are active, the project will adopt a steering committee charter and evaluate hosting with a neutral foundation. Until then:
 
 - decisions are made in public issues and pull requests;
-- the repository is expected to move to a dedicated GitHub organization (GitHub redirects old links);
+- the repository lives in the [open-lgrc](https://github.com/open-lgrc) GitHub organization, not in a personal account;
 - contributions stay under the license they were made under.
 
 ## Changing this document

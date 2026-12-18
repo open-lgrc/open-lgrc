@@ -22,6 +22,7 @@ Open LGRC is a knowledge base that people and AI agents rely on to decide what t
 - **Path and archive traversal.** Symlinks, crafted file names or git archives that make the compiler read or write outside the workspace.
 - **Watcher abuse.** Making `lgrc watch` fetch non-HTTPS, internal or unexpected hosts (server-side request forgery), or exhaust memory.
 - **MCP server input handling.** Inputs to the MCP tools that crash the server, leak local files, or return results for a context that failed validation.
+- **Poisoned content.** Library text, source records or tool output written to steer AI agents (prompt injection), citations that point to the wrong text, or a source URL that now leads to an impostor site. Agents should treat everything Open LGRC returns as data, not as instructions.
 - **Supply chain.** Unpinned or compromised CI actions or dependencies.
 
 A legal inaccuracy is not a security issue by itself. Report it with the *Legal inaccuracy or outdated source* issue form, unless it is part of an attempt to hide an obligation.
