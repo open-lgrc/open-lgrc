@@ -1,0 +1,123 @@
+id: "conflict.priv-vs-ai-bias"
+schema_version: "0.1"
+principles_in_tension:
+  - "priv.data-minimization"
+  - "ai.special-category-bias-detection"
+
+when_triggers:
+  all_of: ["special_category_data", "bias_testing"]
+
+grounded_in:
+  - source_id: "eu.gdpr.2016"
+    anchor_ids: ["art-5-1-c", "art-9", "art-9-2-g"]
+    relation: "mandates"
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-4a-1", "art-4a-2"]
+    relation: "carveout"
+  - source_id: "eu.ai-act-amendment.2026"
+    anchor_ids: ["recitals-art-4a"]
+    relation: "interprets"
+
+tension: "GDPR Art. 5(1)(c) limits personal data to what is necessary, and Art. 9(1) prohibits processing special categories unless an Art. 9(2) exception applies. EU AI Act Art. 4a lets AI providers and deployers process special categories where strictly necessary to detect and correct bias, under conditions (a) to (f)."
+
+precedence_logic:
+  - "Cumulative application, not displacement: Art. 4a applies in addition to the GDPR, and amended AI Act Art. 2(7) leaves the GDPR unaffected, without prejudice to Arts 4a and 59."
+  - "The recitals of Regulation (EU) 2026/1744 present Art. 4a as the Union-law basis relevant to GDPR Art. 9(2)(g); data minimisation, storage limitation and the other GDPR principles still apply."
+  - "Scope is the EU: the AI Act is not part of the EEA Agreement. Providers of high-risk systems rely on Art. 4a(1); deployers of high-risk systems and providers and deployers of other systems and models rely on Art. 4a(2)."
+  - "Open LGRC policy, not a legal rule: under a conservative appetite, test on synthetic or anonymised data and hold real special-category data until counsel and the DPO approve."
+
+evaluation_strategy: "first_match"
+
+resolution_paths:
+  - path_id: "conservative-synthetic-only-hold"
+    priority: 1
+    condition: "Open LGRC policy path: the effective appetite of the conflict is conservative (a conservative privacy appetite is enough), so real special-category data waits for counsel and DPO approval before any bias testing."
+    when_triggers:
+      all_of: ["special_category_data", "bias_testing"]
+    applies_to_jurisdictions: ["GLOBAL"]
+    risk_appetite_match: ["conservative"]
+    resolution_mode: "conditional_hold_with_escalation"
+    requires_jurisdiction_ringfencing: true
+    prevailing_principles: ["priv.data-minimization"]
+    recommended_approach: "Hold the use of real special-category data for bias testing, run fairness evaluations on synthetic or anonymised data now, and escalate to privacy counsel and the DPO before relying on Art. 4a."
+    required_safeguards:
+      - safeguard_id: "conflict.bias.counsel-hold-gate"
+        safeguard: "Block production or staging ingestion of special-category data for bias testing until the DPO and AI governance counsel approve in writing."
+        evidence:
+          - "Written DPO and counsel approval ticket"
+      - safeguard_id: "conflict.bias.synthetic-baseline"
+        safeguard: "Run and archive a fairness report on synthetic or anonymised data before escalating."
+        evidence:
+          - "Synthetic fairness evaluation report"
+    residual_risk: "Bias mitigation is delayed if synthetic data do not capture real-world demographic skew."
+    decision_record_template: "ADR-CONSERVATIVE-BIAS-HOLD"
+    fallback_if_unmet: "Keep real special-category data out of bias testing and document the remaining fairness limitation."
+
+  - path_id: "eu-high-risk-provider-art4a-1"
+    priority: 2
+    condition: "Provider of a high-risk AI system in the EU that needs special-category data to detect and correct bias (Art. 4a(1)), under a balanced or pragmatic appetite. Paths cannot tell providers from deployers; a high-risk deployer relies on Art. 4a(2) under the same conditions."
+    when_triggers:
+      all_of: ["special_category_data", "bias_testing"]
+    ai_risk_tiers: ["high"]
+    applies_to_jurisdictions: ["EU"]
+    risk_appetite_match: ["balanced", "pragmatic"]
+    resolution_mode: "concurrent_bounded_compliance"
+    requires_jurisdiction_ringfencing: true
+    prevailing_principles: ["priv.data-minimization", "ai.special-category-bias-detection"]
+    recommended_approach: "Apply the GDPR and Art. 4a together: document why other data cannot do the job, process the special-category data only in an environment closed to other parties, and delete it once the bias is corrected or the retention period ends."
+    required_safeguards:
+      - safeguard_id: "conflict.bias.gdpr-basis-record"
+        safeguard: "Record the GDPR basis in the record of processing activities: Art. 4a as the Union-law basis relevant to Art. 9(2)(g), with the purpose, the minimised data set and the retention period."
+        evidence:
+          - "Record of processing activities entry for the bias-testing processing"
+      - safeguard_id: "conflict.bias.strict-necessity-memo"
+        safeguard: "Document why synthetic or anonymised data could not detect or correct the bias before using special-category data (Art. 4a(1)(a) and (f))."
+        evidence:
+          - "Signed Art. 4a strict-necessity record"
+      - safeguard_id: "conflict.bias.ephemeral-wipe"
+        safeguard: "Process only in an environment other parties cannot access, and delete the data once the bias is corrected or the retention period ends, whichever comes first (Art. 4a(1)(d)-(e))."
+        evidence:
+          - "Automated deletion log"
+    residual_risk: "Supervisory authorities may question the strict necessity or the deletion evidence."
+    decision_record_template: "ADR-EU-AI-ACT-ART4A-1"
+    fallback_if_unmet: "Do not process special-category data; limit bias evaluation to synthetic or anonymised data."
+
+  - path_id: "eu-other-systems-art4a-2"
+    priority: 3
+    condition: "Provider or deployer in the EU of an AI system or model that is not high-risk (Art. 4a(2)), where the biases are likely to affect health and safety or fundamental rights or to lead to prohibited discrimination, under a balanced or pragmatic appetite."
+    when_triggers:
+      all_of: ["special_category_data", "bias_testing"]
+    ai_risk_tiers: ["limited", "minimal", "gpai"]
+    applies_to_jurisdictions: ["EU"]
+    risk_appetite_match: ["balanced", "pragmatic"]
+    resolution_mode: "concurrent_bounded_compliance"
+    requires_jurisdiction_ringfencing: true
+    prevailing_principles: ["priv.data-minimization", "ai.special-category-bias-detection"]
+    recommended_approach: "Rely on Art. 4a(2) only where the bias risk meets Art. 4a(2)(a), and apply every Art. 4a(1) safeguard together with the GDPR. Art. 4a(2) creates no duty to run bias detection."
+    required_safeguards:
+      - safeguard_id: "conflict.bias.art4a-2-risk-test"
+        safeguard: "Document that the biases are likely to affect health and safety or fundamental rights or to lead to discrimination prohibited under Union law (Art. 4a(2)(a))."
+        evidence:
+          - "Bias risk assessment"
+      - safeguard_id: "conflict.bias.gdpr-basis-record"
+        safeguard: "Record the GDPR basis in the record of processing activities: Art. 4a as the Union-law basis relevant to Art. 9(2)(g), with the purpose, the minimised data set and the retention period."
+        evidence:
+          - "Record of processing activities entry for the bias-testing processing"
+      - safeguard_id: "conflict.bias.strict-necessity-memo"
+        safeguard: "Document why synthetic or anonymised data could not detect or correct the bias before using special-category data (Art. 4a(1)(a) and (f))."
+        evidence:
+          - "Signed Art. 4a strict-necessity record"
+      - safeguard_id: "conflict.bias.ephemeral-wipe"
+        safeguard: "Process only in an environment other parties cannot access, and delete the data once the bias is corrected or the retention period ends, whichever comes first (Art. 4a(1)(d)-(e))."
+        evidence:
+          - "Automated deletion log"
+    residual_risk: "The Art. 4a(2)(a) risk test may be contested when the biases are minor."
+    decision_record_template: "ADR-EU-AI-ACT-ART4A-2"
+    fallback_if_unmet: "Do not process special-category data; limit bias evaluation to synthetic or anonymised data."
+
+escalation_trigger: "Any proposed use of special-category data for AI bias testing when the AI risk tier is unknown, and any such use under a conservative privacy or AI governance appetite."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

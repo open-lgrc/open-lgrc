@@ -1,0 +1,31 @@
+name: Specification change
+description: Propose a change to a schema, taxonomy or engine semantics.
+title: "[spec] <short description>"
+labels: ["spec", "rfc"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What cannot be expressed or evaluated today? Include a concrete legal example.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Fields, values or semantics you would add or change.
+    validations:
+      required: true
+  - type: dropdown
+    id: compatibility
+    attributes:
+      label: Compatibility
+      options: [Additive (existing files stay valid), Breaking (existing files must change), Not sure]
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and prior art
+      description: How do OSCAL, DPV, LegalRuleML, Akoma Ntoso or other standards handle this?

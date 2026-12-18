@@ -1,0 +1,31 @@
+id: "us.ofac-50pct.2014"
+schema_version: "0.1"
+type: "guidance"
+authority_level: "persuasive"
+issuer: "U.S. Department of the Treasury, Office of Foreign Assets Control (OFAC)"
+jurisdiction: "US"
+title: "OFAC Revised Guidance on Entities Owned by Persons Whose Property and Interests in Property Are Blocked (13 August 2014)"
+canonical_url: "https://ofac.treasury.gov/media/6186/download?inline="
+canonical_uri_scheme: "OFFICIAL_URL"
+languages:
+  - code: "en"
+    is_authoritative: true
+    url: "https://ofac.treasury.gov/media/6186/download?inline="
+    note: "OFAC guidance, read with FAQs 398 to 402. It has no force of law of its own; the binding rules are in the program regulations of 31 CFR chapter V."
+effective_from: "2014-08-13"
+anchors:
+  - anchor_id: "rule-50-percent"
+    ref: "Revised 50 Percent Rule guidance and FAQs 398-402"
+    summary: "OFAC treats any entity owned 50 percent or more, directly or indirectly, individually or in the aggregate, by one or more blocked persons as itself blocked, whether or not it is on the SDN List. The test is ownership, not control (FAQ 398), and holdings are aggregated across sanctions programs (FAQ 399)."
+    effective_date: "2014-08-13"
+status: "current"
+watch_feed:
+  feed_type: "manual"
+  url: "https://ofac.treasury.gov/faqs/topic/1521"
+  check_cadence_days: 30
+  last_checked: "2026-12-18"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-18"
+  method: "ai_assisted_draft"

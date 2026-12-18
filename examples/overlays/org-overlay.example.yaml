@@ -1,0 +1,92 @@
+schema_version: "0.1"
+org_name: "Acme AI SaaS Ltd."
+upstream_version: "v0.1.0"
+release_channel: "stable"
+
+active_jurisdictions: ["DE", "IL", "US-CA", "GB"]
+jurisdiction_nexus:
+  corporate_establishment: ["IL", "US-CA"]
+  customer_markets: ["DE", "IL", "US-CA", "GB"]
+  compute_regions: ["DE"]
+
+data_flows:
+  # Israel's outbound transfer rules govern this flow. For data that originated in the EEA, the 2023
+  # EEA-data Regulations also apply. Decision 2011/61/EU covers transfers from the EU to Israel, not this one.
+  - from: "IL"
+    to: "DE"
+    mechanism: "Israel's Transfer of Data to Databases Abroad Regulations 5761-2001, reg. 2(8), with a reg. 3 written undertaking"
+  # One transfer tool per importer. Module 3 of the SCCs is processor-to-processor only.
+  - from: "DE"
+    to: "US-CA"
+    mechanism: "EU-U.S. Data Privacy Framework (Decision (EU) 2023/1795) if the importer is DPF-listed; else 2021 SCCs, role-matched"
+
+actor_roles: ["controller", "processor", "ai_provider", "exporter"]
+
+systems:
+  - system_id: "hr-screening-ai"
+    name: "Acme TalentRank High-Risk Recruitment AI"
+    actor_roles: ["controller", "ai_provider"]
+    jurisdiction_nexus:
+      corporate_establishment: ["IL"]
+      customer_markets: ["DE", "IL"]
+      compute_regions: ["DE"]
+    ai_risk_tier: "high"
+  - system_id: "enterprise-billing-kyb"
+    name: "Acme Global Tenant Provisioning & Billing"
+    actor_roles: ["controller", "exporter", "vendor_supplier"]
+    jurisdiction_nexus:
+      corporate_establishment: ["US-CA", "IL"]
+      customer_markets: ["DE", "US-CA", "GB"]
+      compute_regions: ["DE"]
+
+industry_sectors: ["b2b_saas", "hr_tech"]
+company_maturity_tier: "growth"
+default_risk_appetite: "balanced"
+
+domain_overrides:
+  privacy: "conservative"
+  ai-governance: "balanced"
+  ethics-trade-sanctions: "conservative"
+
+control_mappings:
+  - principle_or_conflict_id: "priv.data-minimization"
+    control_id: "priv.min.field-allowlist"
+    internal_implementation: "Pydantic v2 strict ingress DTOs + Datadog PII scrubber on eu-central-1 gateway."
+    owner: "platform-security@acme.example"
+    evidence_location: "repo://acme-internal/gateway/schemas/ingress.py"
+  - principle_or_conflict_id: "priv.il-dpo-appointment"
+    control_id: "priv.il.dpo-appointment"
+    internal_implementation: "Appointed Israel-qualified external DPO with 24h incident escalation SLA."
+    owner: "legal-privacy@acme.example"
+    evidence_location: "Internal Legal Vault / DPO-Charter-2026.pdf"
+  - principle_or_conflict_id: "ai.special-category-bias-detection"
+    control_id: "ai.bias.ephemeral-enclave"
+    internal_implementation: "AWS Nitro Enclave bias-eval pipeline in eu-central-1 with automated post-job KMS key destruction."
+    owner: "ml-platform@acme.example"
+    evidence_location: "repo://acme-internal/ml-infra/enclaves/bias-eval"
+  - principle_or_conflict_id: "conflict.priv-vs-ai-bias"
+    control_id: "conflict.bias.counsel-hold-gate"
+    internal_implementation: "OPA CI deployment gate requiring signed DPO + AI Counsel Jira approval token."
+    owner: "dpo@acme.example"
+    evidence_location: "repo://acme-internal/ci/opa/counsel-hold.rego"
+  - principle_or_conflict_id: "ets.sanctions-50pct-screening"
+    control_id: "ets.ofac.beneficial-ownership-gate"
+    internal_implementation: "Automated UBO tree aggregation + OFAC SDN screening webhook blocking >=50% sanctioned ownership."
+    owner: "trade-compliance@acme.example"
+    evidence_location: "repo://acme-internal/billing/kyb/ofac_screen.py"
+
+escalation_contacts:
+  privacy: "dpo@acme.example"
+  ai-governance: "ai-counsel@acme.example"
+  ethics-trade-sanctions: "sanctions-counsel@acme.example"
+  security: "ciso@acme.example"
+
+approved_exceptions:
+  - principle_id: "priv.data-minimization"
+    control_id: "priv.min.retention-ttl"
+    approved_for_uuid: "11843559-3d60-5d88-8215-0b01488dae91"
+    rationale: "Legacy audit-log archive requires 180-day migration window before automated 90-day TTL cutover."
+    compensating_controls:
+      - "Encrypted at rest with restricted IAM break-glass access and weekly access review."
+    approver: "VP Legal & DPO"
+    expires_on: "2027-06-30"

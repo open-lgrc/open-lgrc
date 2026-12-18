@@ -1,0 +1,17 @@
+# Every path has an owner. While the project has a single maintainer, all paths route to them.
+# When domain maintainers join (see GOVERNANCE.md), library paths will route to their teams,
+# e.g. /library/principles/priv.* to privacy reviewers.
+
+*                         @royazr
+
+# Normative specification and supply-chain-sensitive paths
+/schemas/                 @royazr
+/taxonomy/                @royazr
+/runtime/hooks/           @royazr
+/src/                     @royazr
+/.github/                 @royazr
+
+# Legal knowledge library and golden evals
+/library/                 @royazr
+/evals/                   @royazr
+/dist/                    @royazr

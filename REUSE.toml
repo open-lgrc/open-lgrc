@@ -1,0 +1,42 @@
+# Licensing of every file in this repository, in the REUSE format (https://reuse.software).
+# See docs/adr/0006-separate-licenses-for-code-and-content.md for the reasons.
+# When several annotations match a file, the last one applies.
+version = 1
+SPDX-PackageName = "open-lgrc"
+SPDX-PackageSupplier = "Open LGRC contributors <https://github.com/open-lgrc/open-lgrc>"
+SPDX-PackageDownloadLocation = "https://github.com/open-lgrc/open-lgrc"
+
+# Code, schemas, tests, documentation and configuration.
+[[annotations]]
+path = "**"
+precedence = "override"
+SPDX-FileCopyrightText = "The Open LGRC contributors"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Authored legal content: principles, conflicts, golden evals and the compiled graph.
+[[annotations]]
+path = ["library/principles/**", "library/conflicts/**", "evals/**", "dist/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Open LGRC contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+# Facts and identifiers: source records, taxonomies and examples meant to be copied.
+[[annotations]]
+path = ["library/sources/**", "taxonomy/**", "examples/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Open LGRC contributors"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Adapted from the Contributor Covenant 3.0.
+[[annotations]]
+path = "CODE_OF_CONDUCT.md"
+precedence = "override"
+SPDX-FileCopyrightText = ["Organization for Ethical Source", "The Open LGRC contributors"]
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The official OSCAL 1.2.3 catalog schema, copied unchanged from NIST.
+[[annotations]]
+path = "tests/fixtures/oscal/oscal_catalog_schema.json"
+precedence = "override"
+SPDX-FileCopyrightText = "National Institute of Standards and Technology"
+SPDX-License-Identifier = "CC0-1.0"

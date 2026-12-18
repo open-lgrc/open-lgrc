@@ -1,0 +1,48 @@
+name: Legal inaccuracy or outdated source
+description: A source, principle or conflict misstates the law, cites the wrong provision, or is out of date.
+title: "[legal] <record id>: <short description>"
+labels: ["legal-accuracy", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Accuracy reports are the most valuable contribution to Open LGRC.
+        Please cite the official text. Open LGRC is not legal advice, and neither is this report.
+  - type: input
+    id: record
+    attributes:
+      label: Record id
+      description: e.g. priv.data-minimization, eu.gdpr.2016, conflict.priv-vs-ai-bias
+    validations:
+      required: true
+  - type: input
+    id: jurisdiction
+    attributes:
+      label: Jurisdiction
+      placeholder: e.g. IL, DE, EEA, US-CA
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong
+      description: Quote the field and value, and say what it should be.
+    validations:
+      required: true
+  - type: input
+    id: official_source
+    attributes:
+      label: Official source
+      description: Link to the official text (official journal, legislature, regulator, court).
+    validations:
+      required: true
+  - type: dropdown
+    id: qualification
+    attributes:
+      label: Your background for this jurisdiction
+      options:
+        - Qualified lawyer in this jurisdiction
+        - Legal or compliance professional, not admitted in this jurisdiction
+        - Other
+    validations:
+      required: true

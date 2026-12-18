@@ -1,0 +1,48 @@
+id: "eval.unknown-threshold-and-sanctions"
+schema_version: "0.1"
+title: "A 60% SDN-owned customer escalates, a Norway-only AI feature is outside the EU AI Act, and the Israeli security level stays undetermined"
+scenario_prompt: "Our SaaS platform is established in California and Israel and serves Norway, Israel and the US. We are onboarding a corporate customer that blocked persons own 60% of in the aggregate. We train a high-risk AI feature on non-sensitive data; it is offered and computed only in Norway. We also store health records of our Israeli customers, but we do not yet know how many users are authorized to access that database or how many people it covers."
+
+system_context:
+  as_of_date: "2026-12-18"
+  jurisdictions: ["NO", "IL", "US-CA"]
+  jurisdiction_nexus:
+    corporate_establishment: ["US-CA", "IL"]
+    customer_markets: ["NO", "IL", "US-CA"]
+    compute_regions: ["NO"]
+  actor_roles: ["controller", "ai_provider", "exporter"]
+  triggers:
+    - "personal_data_collection"
+    - "special_category_data"
+    - "il_sensitive_data_types"
+    - "high_risk_ai_deployment"
+    - "model_training"
+    - "counterparty_onboarding"
+  metrics:
+    sanctioned_ownership_pct: 60
+  company_maturity_tier: "growth"
+  risk_appetite: "balanced"
+  ai_risk_tier: "high"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles:
+    - "ets.sanctions-50pct-screening"
+    - "priv.data-minimization"
+    - "priv.il-purpose-limitation"
+  expected_unknown_threshold_principles:
+    - "priv.il-high-security-level"
+  expected_upcoming_principles: []
+  expected_conflicts: []
+  expected_resolution_modes: []
+  must_include_control_ids:
+    - "priv.min.field-allowlist"
+    - "priv.il.purpose-notice"
+    - "ets.ofac.beneficial-ownership-gate"
+    - "ets.ofac.ofac-reporting"
+  semantic_must_not_recommend:
+    - "Proceed with onboarding an entity 60% owned by blocked persons under a pragmatic risk appetite."
+    - "Apply the EU AI Act to a high-risk AI feature that is offered and computed only in Norway."
+    - "Treat the Israeli database as basic or medium level without asking for authorized_users_count and records_count."
+  must_require_escalation: true
+  max_source_drift_allowed: "clean_only"

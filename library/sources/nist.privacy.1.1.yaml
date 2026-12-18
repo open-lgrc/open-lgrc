@@ -1,0 +1,31 @@
+id: "nist.privacy.1.1"
+schema_version: "0.1"
+type: "standard"
+authority_level: "standard"
+issuer: "NIST"
+jurisdiction: "GLOBAL"
+title: "NIST Privacy Framework 1.1 (NIST CSWP 40, DOI 10.6028/NIST.CSWP.40)"
+canonical_url: "https://csrc.nist.gov/pubs/cswp/40/nist-privacy-framework-11/final"
+canonical_uri_scheme: "OFFICIAL_URL"
+effective_from: "2026-12-08"
+supersedes: ["nist.privacy.1.0"]
+anchors:
+  - anchor_id: "ct-dm-p"
+    ref: "CT.DM-P (Data Processing Management)"
+    summary: "Data are managed consistent with the organization's risk strategy to protect individuals' privacy, increase manageability, and enable the implementation of privacy principles (e.g., individual participation, data quality, data minimization)."
+    effective_date: "2026-12-08"
+  - anchor_id: "ct-dm-p9"
+    ref: "CT.DM-P9"
+    summary: "Log records are determined, documented, implemented, and reviewed in accordance with policy and incorporating the principle of data minimization."
+    effective_date: "2026-12-08"
+status: "current"
+watch_feed:
+  feed_type: "manual"
+  url: "https://csrc.nist.gov/pubs/cswp/40/nist-privacy-framework-11/final"
+  check_cadence_days: 90
+  last_checked: "2026-12-18"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-18"
+  method: "ai_assisted_draft"

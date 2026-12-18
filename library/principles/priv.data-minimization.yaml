@@ -1,0 +1,108 @@
+id: "priv.data-minimization"
+schema_version: "0.1"
+domain: "privacy"
+title: "Keep personal data adequate, relevant and limited to what is necessary for its purposes"
+version: "0.2.0"
+status: "active"
+maturity: "beta"
+consensus: "settled"
+
+applicability:
+  jurisdictions: ["EEA", "GB"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection"]
+    none_of: ["strictly_anonymized_dataset"]
+
+rule:
+  deontic: "obligation"
+  summary: "Personal data must be adequate, relevant and limited to what is necessary in relation to the purposes for which they are processed (GDPR and UK GDPR Art. 5(1)(c)), collected for specified, explicit and legitimate purposes (Art. 5(1)(b)), and kept in identifiable form no longer than those purposes require (Art. 5(1)(e)). The controller is accountable for compliance (Art. 5(2))."
+  non_negotiables:
+    - "Every ingested personal data field must map to a documented purpose before production ingestion."
+    - "Set a retention period per purpose and enforce it automatically rather than by manual deletion."
+  interpretations:
+    conservative: "Block ingestion of any unmapped or free-text field until Data Protection Officer sign-off and automated PII scrubbing are active."
+    balanced: "Allowlist structured fields per documented purpose, scrub logs at ingestion, and enforce automated retention TTLs."
+    pragmatic: "Open LGRC policy default, not a legal reading: low-sensitivity telemetry may run on a 30-day rolling TTL with a documented DPO review within 14 days. No statute or regulator sets these figures."
+
+grounded_in:
+  - source_id: "eu.gdpr.2016"
+    anchor_ids: ["art-5-1-b", "art-5-1-c", "art-5-1-e"]
+    relation: "mandates"
+  - source_id: "uk.uk-gdpr.2018"
+    anchor_ids: ["art-5-1-b", "art-5-1-c", "art-5-1-e"]
+    relation: "mandates"
+  - source_id: "nist.privacy.1.1"
+    anchor_ids: ["ct-dm-p", "ct-dm-p9"]
+    relation: "implements"
+
+counsel:
+  technological:
+    - control_id: "priv.min.field-allowlist"
+      control: "Enforce schema-level field allowlists at API and event-pipeline ingress to drop unapproved PII attributes."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      tiers:
+        startup: "Define explicit DTO/Pydantic allowlists on user-facing APIs and strip raw request bodies from application logs."
+        growth: "Enforce automated schema-registry field allowlists and PII-scrubbing middleware across all ingestion services."
+        enterprise: "Deploy centralized data-classification gateways with automated CI drift blocking and field-level lineage tagging."
+      evidence:
+        - "API schema allowlist definitions in Git"
+        - "Automated ingestion scrubber unit tests"
+    - control_id: "priv.min.retention-ttl"
+      control: "Configure automated TTL expiration policies on primary databases, data warehouses, and backups, so that data are kept no longer than their purpose requires (storage limitation)."
+      waivable: true
+      roles: ["engineer", "dpo"]
+      effort: "medium"
+      tiers:
+        startup: "Scheduled nightly purge job deleting records past documented retention window."
+        growth: "Database-native TTL policies and warehouse partition expiration tied to Record of Processing Activities (RoPA)."
+        enterprise: "Policy-as-code retention engine with cryptographic erasure verification and quarterly audit logs."
+      evidence:
+        - "TTL policy configuration in IaC"
+        - "Automated purge execution logs"
+  organizational:
+    - control_id: "priv.min.dpia-gate"
+      control: "Require privacy design review before introducing new personal data categories or secondary processing purposes."
+      waivable: false
+      roles: ["pm", "counsel", "dpo"]
+      effort: "low"
+      tiers:
+        startup: "Lightweight 1-page privacy checklist in PR template for new data fields."
+        growth: "Mandatory DPIA trigger in product launch readiness review."
+        enterprise: "Automated privacy-gate workflow integrated with Jira/Linear and RoPA registry."
+      evidence:
+        - "Signed DPIA or privacy review ticket"
+  legal_contractual:
+    - control_id: "priv.min.dpa-purpose-clause"
+      control: "Bind processors and subprocessors to strict purpose limitation and deletion-on-termination clauses in DPAs."
+      waivable: false
+      roles: ["counsel"]
+      effort: "low"
+      tiers:
+        startup: "Standardized DPA addendum prohibiting secondary use and model training on customer data."
+        growth: "Vendor DPA playbook with automated subprocessor registry tracking."
+        enterprise: "Tiered DPA clauses with annual subprocessor audit rights and deletion certifications."
+      evidence:
+        - "Executed DPA with purpose limitation schedule"
+
+policy_checks:
+  - engine: "semgrep"
+    rule_path: "runtime/hooks/rules/pii-unlogged-field.yaml"
+    severity: "warn"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to EUR 20M / GBP 17.5M or 4% of total worldwide annual turnover, whichever is higher (GDPR / UK GDPR Art. 83(5))"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "Corrected the Art. 5(1)(c) test (necessary, not strictly necessary); added storage limitation (Art. 5(1)(e)) for the EU and UK; mapped NIST Privacy Framework 1.1 CT.DM-P and CT.DM-P9; labelled the pragmatic figures as an Open LGRC policy default."
+
+lifecycle:
+  volatility: "low"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

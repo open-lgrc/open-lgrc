@@ -1,0 +1,830 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:mcp-query:0.1",
+  "title": "Open LGRC MCP Tool Query & Response Contract",
+  "description": "Requests to the Open LGRC MCP tools (a tool name plus that tool's own arguments) and the evaluation that lgrc_evaluate_context returns. Unknown arguments are rejected rather than ignored, and a missing threshold metric or nexus leaves a principle undetermined instead of inapplicable.",
+  "type": "object",
+  "required": [
+    "request",
+    "response"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "request": {
+      "type": "object",
+      "description": "One tool call: the tool name and that tool's own arguments, side by side. Each tool accepts only the arguments its allOf entry lists, so a misspelled or misplaced argument is rejected instead of ignored. An optional argument given as null counts as not given.",
+      "required": [
+        "tool"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "tool": {
+          "type": "string",
+          "enum": [
+            "lgrc_vocabulary",
+            "lgrc_evaluate_context",
+            "lgrc_get_principle",
+            "lgrc_get_source",
+            "lgrc_check_conflict",
+            "lgrc_list_principles"
+          ]
+        },
+        "context": {
+          "description": "The situation to evaluate. Use the ids that lgrc_vocabulary lists.",
+          "type": "object",
+          "required": [
+            "jurisdictions",
+            "actor_roles",
+            "triggers"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "as_of_date": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            },
+            "jurisdictions": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+              }
+            },
+            "jurisdiction_nexus": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": false,
+              "properties": {
+                "corporate_establishment": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+                  }
+                },
+                "customer_markets": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+                  }
+                },
+                "compute_regions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+                  }
+                }
+              }
+            },
+            "data_flows": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+                  },
+                  "to": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+                  }
+                }
+              }
+            },
+            "actor_roles": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 2
+              }
+            },
+            "triggers": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              }
+            },
+            "metrics": {
+              "type": "object",
+              "propertyNames": {
+                "pattern": "^[a-z][a-z0-9_]{2,63}$"
+              },
+              "additionalProperties": {
+                "type": "number"
+              }
+            },
+            "domain_overrides": {
+              "type": "object",
+              "minProperties": 1,
+              "propertyNames": {
+                "enum": [
+                  "privacy",
+                  "ai-governance",
+                  "ip",
+                  "commercial",
+                  "corporate",
+                  "ethics-trade-sanctions"
+                ]
+              },
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "conservative",
+                  "balanced",
+                  "pragmatic"
+                ]
+              }
+            },
+            "company_maturity_tier": {
+              "type": "string",
+              "enum": [
+                "startup",
+                "growth",
+                "enterprise"
+              ]
+            },
+            "risk_appetite": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "ai_risk_tier": {
+              "type": "string",
+              "enum": [
+                "prohibited",
+                "high",
+                "limited",
+                "minimal",
+                "gpai"
+              ]
+            }
+          }
+        },
+        "system_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9-]+$",
+          "minLength": 3,
+          "maxLength": 64,
+          "description": "Optional. A system of the organization overlay the server loaded (see lgrc_vocabulary). The system's actor roles, jurisdiction nexus and AI risk tier replace the context's."
+        },
+        "principle_id": {
+          "type": "string",
+          "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$",
+          "minLength": 5,
+          "maxLength": 80,
+          "description": "A principle id, for example priv.data-minimization (see lgrc_list_principles)."
+        },
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$",
+          "minLength": 5,
+          "maxLength": 80,
+          "description": "A source id, for example eu.gdpr.2016 (see the citations other tools return)."
+        },
+        "principle_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$",
+            "minLength": 5,
+            "maxLength": 80
+          },
+          "description": "Principle ids, for example the matched principles of an evaluation. A repeated id is counted once."
+        },
+        "domain": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "privacy",
+            "ai-governance",
+            "ip",
+            "commercial",
+            "corporate",
+            "ethics-trade-sanctions",
+            null
+          ],
+          "description": "Optional. List only the principles of this domain."
+        },
+        "jurisdiction": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^([A-Z]{2,6}|[A-Z]{2}-[A-Z0-9]{1,3})$",
+          "description": "Optional. List only the principles that apply there: an ISO 3166 code (DE, US-CA), an alias (UK, EL), a bloc (EU, EEA) or GLOBAL."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_vocabulary"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "tool"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_evaluate_context"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "context"
+            ],
+            "propertyNames": {
+              "enum": [
+                "tool",
+                "context",
+                "system_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_get_principle"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "principle_id"
+            ],
+            "propertyNames": {
+              "enum": [
+                "tool",
+                "principle_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_get_source"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "source_id"
+            ],
+            "propertyNames": {
+              "enum": [
+                "tool",
+                "source_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_check_conflict"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "principle_ids"
+            ],
+            "propertyNames": {
+              "enum": [
+                "tool",
+                "principle_ids"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "tool"
+            ],
+            "properties": {
+              "tool": {
+                "const": "lgrc_list_principles"
+              }
+            }
+          },
+          "then": {
+            "propertyNames": {
+              "enum": [
+                "tool",
+                "domain",
+                "jurisdiction"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "graph_schema_version",
+        "evaluated_as_of_date",
+        "matched_principles",
+        "unknown_threshold_principles",
+        "matched_conflicts",
+        "required_controls",
+        "waived_controls",
+        "escalation_required"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "graph_schema_version": {
+          "type": "string",
+          "const": "0.1"
+        },
+        "evaluated_as_of_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "matched_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        },
+        "unknown_threshold_principles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "missing_metrics"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "missing_metrics": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "matched_conflicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "conflict_id",
+              "effective_appetite",
+              "selected_paths"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "conflict_id": {
+                "type": "string",
+                "pattern": "^conflict\\.[a-z0-9-]+$"
+              },
+              "effective_appetite": {
+                "type": "string",
+                "enum": [
+                  "conservative",
+                  "balanced",
+                  "pragmatic"
+                ]
+              },
+              "selected_paths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required_controls": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "waived_controls": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "translation_notices": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "source_drift_warnings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "escalation_required": {
+          "type": "boolean"
+        },
+        "graph_digest": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          ],
+          "description": "SHA-256 of the compiled graph file the answer was computed from. Lets an audit replay the exact answer."
+        },
+        "principle_uuids": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+          },
+          "description": "Content-derived identity of each matched principle; it changes whenever the principle or its cited law changes."
+        },
+        "matched_resolution_modes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "override",
+              "synthesized_carveout",
+              "geo_partition_required",
+              "conditional_hold_with_escalation",
+              "concurrent_bounded_compliance"
+            ]
+          }
+        },
+        "exception_warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Overlay exceptions that were not applied (non-waivable control, version drift, expired)."
+        },
+        "sources_used": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The sources of the citations, plus the sources the matched conflicts cite. translation_notices, source_drift_warnings and the source lines of review_warnings cover these sources.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          }
+        },
+        "citations": {
+          "type": "array",
+          "description": "For each matched principle, its grounding entries that are relevant to the codes that matched it: sources scoped to GLOBAL or to one of those codes, its country or a bloc that contains it, and voluntary frameworks it implements or recommends. When none is relevant, all of its entries, with a jurisdiction notice.",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "source_id",
+              "relation"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "source_id": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "mandates",
+                  "interprets",
+                  "implements",
+                  "recommends"
+                ]
+              },
+              "ref": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "principle_review": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          },
+          "description": "Review status of every matched, undetermined or upcoming principle. Only verified=true records have had a qualified legal review.",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "maturity",
+              "review_method",
+              "ai_assisted",
+              "verified"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "maturity": {
+                "type": "string",
+                "enum": [
+                  "community",
+                  "beta",
+                  "stable"
+                ]
+              },
+              "review_method": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "ai_assisted_draft",
+                      "maintainer_review",
+                      "qualified_review"
+                    ]
+                  }
+                ]
+              },
+              "ai_assisted": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "verified": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "unknown_nexus_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Principles that may apply but whose required nexus could not be established because the context omits that nexus data.",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "missing_nexus"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "missing_nexus": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "corporate_establishment",
+                    "customer_markets",
+                    "compute_regions"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "needs_more_information": {
+          "type": "boolean",
+          "description": "True when some principle is undetermined for a missing metric or nexus on the evaluation date. Upcoming principles carry their own needs_more_information and do not set this one."
+        },
+        "upcoming_principles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Principles that pass every applicability check except the in-force check, because their relevant grounding takes effect after the evaluation date, sorted by principle_id. They are not matched, add no controls and never affect escalation. needs_more_information is true when the principle's thresholds or nexus are undetermined.",
+          "items": {
+            "type": "object",
+            "required": [
+              "principle_id",
+              "applies_from",
+              "needs_more_information"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "principle_id": {
+                "type": "string",
+                "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The earliest date after the evaluation date on which one of the grounding entries the in-force check uses takes effect."
+              },
+              "needs_more_information": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "potential_conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^conflict\\.[a-z0-9-]+$"
+          },
+          "description": "Conflicts that would be active if the undetermined principles turn out to apply."
+        },
+        "upcoming_conflicts": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "Conflicts whose trigger guard holds and whose principles are all matched or upcoming, with at least one upcoming, sorted by conflict_id. They are not resolved, add no safeguards and never affect escalation.",
+          "items": {
+            "type": "object",
+            "required": [
+              "conflict_id",
+              "applies_from"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "conflict_id": {
+                "type": "string",
+                "pattern": "^conflict\\.[a-z0-9-]+$"
+              },
+              "applies_from": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                "description": "The latest applies_from among the conflict's upcoming principles."
+              }
+            }
+          }
+        },
+        "effective_appetites": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "privacy": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "ai-governance": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "ip": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "commercial": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "corporate": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            },
+            "ethics-trade-sanctions": {
+              "type": "string",
+              "enum": [
+                "conservative",
+                "balanced",
+                "pragmatic"
+              ]
+            }
+          },
+          "description": "Per-domain appetite used: the most conservative of the context and the overlay; conservative when neither states one."
+        },
+        "jurisdiction_notices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Codes normalized to ISO 3166, jurisdictions the graph does not cover, and principles none of whose sources is scoped to the codes that matched them."
+        },
+        "review_warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Records whose scheduled review falls before the evaluation date."
+        },
+        "escalation_reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Why escalation_required is true: one line per conflict or principle that requires a person. Empty when no escalation is required."
+        }
+      }
+    }
+  }
+}

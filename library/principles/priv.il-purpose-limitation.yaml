@@ -1,0 +1,82 @@
+id: "priv.il-purpose-limitation"
+schema_version: "0.1"
+domain: "privacy"
+title: "Use personal data only for the purpose it was given and the database's lawful purpose, with notice at collection (Israel)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["IL"]
+  required_nexus: ["any"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection"]
+    none_of: ["strictly_anonymized_dataset"]
+
+rule:
+  deontic: "obligation"
+  summary: "Under Israel's Protection of Privacy Law, using or passing on information about a person's private affairs other than for the purpose for which it was given infringes privacy (s.2(9)) and is prohibited without informed consent, express or implied (ss.1 and 3), unless a defense in s.18 applies. Information in a database may be processed only for the database's lawful purpose (s.8(b)), and a request for data must give the notice in s.11. These duties apply whatever the number of users."
+  non_negotiables:
+    - "Do not use or pass on personal data for a purpose other than the one it was given for, or outside the database's lawful purpose, without informed consent or a defense under s.18."
+    - "When requesting data for a database, give the s.11 notice: legal duty or voluntary and the consequences of refusing, the purpose, the controller's name and contact details, the recipients and their purposes, and the rights under ss.13-14."
+  interpretations:
+    conservative: "Open LGRC policy choice: obtain explicit, purpose-specific consent, in Hebrew or English, before any new use, and require DPO approval for secondary use. The law itself accepts informed consent, express or implied (s.3)."
+    balanced: "Tag each field with its purpose at ingestion, block uses outside the stated purposes and the database's lawful purpose, and record the consent (s.3) or s.18 defense relied on for any new use."
+  interpretations_grounding:
+    conservative: ["il.ppl.1981#sec-2-9"]
+    balanced: ["il.ppl.1981#sec-2-9", "il.ppl.1981#sec-8-b"]
+
+grounded_in:
+  - source_id: "il.ppl.1981"
+    anchor_ids: ["sec-2-9", "sec-8-b", "sec-11"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "priv.il.purpose-tagging"
+      control: "Tag each personal data field with the purpose it was collected for, and block queries, exports and model-training jobs outside the stated purposes and the database's lawful purpose."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      tiers:
+        startup: "Add purpose_scope metadata columns with role-based read policies."
+        growth: "Enforce purpose-binding checks in data pipelines and access brokers."
+        enterprise: "Attribute-based access control that enforces purposes, with audit trails."
+      evidence:
+        - "Schema purpose tags and access policy configuration"
+  organizational:
+    - control_id: "priv.il.secondary-use-review"
+      control: "Review every proposed new use of existing personal data against s.2(9) and s.8(b), and record the consent or s.18 defense relied on."
+      waivable: false
+      roles: ["dpo", "counsel"]
+      effort: "low"
+      evidence:
+        - "Secondary-use review log"
+  legal_contractual:
+    - control_id: "priv.il.purpose-notice"
+      control: "Give the s.11 notice when requesting data: legal duty or voluntary and the consequences of refusing, the purpose, the controller's name and contact details (s.11(2a)), the recipients and their purposes, and the access and correction rights (ss.13-14)."
+      waivable: false
+      roles: ["counsel", "pm"]
+      effort: "low"
+      tiers:
+        startup: "Privacy notice updated for the Amendment No. 13 notice items."
+        growth: "Hebrew and English just-in-time notices on every collection flow."
+        enterprise: "Versioned notice ledger tied to user records."
+      evidence:
+        - "Published s.11 notice with the Amendment No. 13 items"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "s.8(b): NIS 4 per data subject (NIS 8 for data of special sensitivity), at least NIS 200,000, index-linked; wilful s.2(9) infringement: up to 5 years' imprisonment (s.5)"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record, split from priv.il-sensitive-minimization: purpose limitation (s.2(9), s.8(b)) and notice (s.11, as amended by Amendment No. 13), which apply to every database whatever the number of users."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-18"
+  maintainers: ["@royazr"]

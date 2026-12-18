@@ -1,0 +1,27 @@
+id: "nist.privacy.1.0"
+schema_version: "0.1"
+type: "standard"
+authority_level: "standard"
+issuer: "NIST"
+jurisdiction: "GLOBAL"
+title: "NIST Privacy Framework: A Tool for Improving Privacy Through Enterprise Risk Management, Version 1.0 (NIST CSWP 01162020)"
+canonical_url: "https://www.nist.gov/system/files/documents/2020/01/16/NIST%20Privacy%20Framework_V1.0.pdf"
+canonical_uri_scheme: "OFFICIAL_URL"
+effective_from: "2020-01-16"
+anchors:
+  - anchor_id: "ct-dm-p1"
+    ref: "CT.DM-P1 (Privacy Framework 1.0)"
+    summary: "Data elements can be accessed for review."
+    effective_date: "2020-01-16"
+status: "superseded"
+superseded_by: "nist.privacy.1.1"
+watch_feed:
+  feed_type: "manual"
+  url: "https://www.nist.gov/privacy-framework"
+  check_cadence_days: 90
+  last_checked: "2026-12-18"
+  watch_status: "ok"
+verification:
+  verified_by: "@royazr"
+  verified_at: "2026-12-18"
+  method: "ai_assisted_draft"

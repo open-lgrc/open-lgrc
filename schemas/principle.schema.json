@@ -1,0 +1,908 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:open-lgrc:schema:principle:0.1",
+  "title": "Open LGRC Principle Model",
+  "description": "canonical domain-to-ID prefixes, extensible taxonomy-backed thresholds, non-waivable statutory control floors, optional settled-law auto-interpretations, cross-border transfer scope, and lowercase UUIDv5.",
+  "type": "object",
+  "required": [
+    "id",
+    "domain",
+    "title",
+    "version",
+    "consensus",
+    "applicability",
+    "rule",
+    "grounded_in",
+    "counsel",
+    "risk_profile",
+    "lifecycle"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "consensus": {
+            "enum": [
+              "evolving",
+              "contested"
+            ]
+          }
+        },
+        "required": [
+          "consensus"
+        ]
+      },
+      "then": {
+        "properties": {
+          "rule": {
+            "required": [
+              "interpretations"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "privacy"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^priv\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "ai-governance"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^ai\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "ip"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^ip\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "commercial"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^comm\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "corporate"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^corp\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "domain": {
+            "const": "ethics-trade-sanctions"
+          }
+        },
+        "required": [
+          "domain"
+        ]
+      },
+      "then": {
+        "properties": {
+          "id": {
+            "pattern": "^ets\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    }
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$",
+      "minLength": 5,
+      "maxLength": 80
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+      "description": "Optional in authoring YAML; deterministically computed as lowercase UUIDv5 over canonicalized normative fields + rule hashes."
+    },
+    "schema_version": {
+      "type": "string",
+      "const": "0.1",
+      "default": "0.1"
+    },
+    "domain": {
+      "type": "string",
+      "enum": [
+        "privacy",
+        "ai-governance",
+        "ip",
+        "commercial",
+        "corporate",
+        "ethics-trade-sanctions"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 140
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "active",
+        "deprecated"
+      ],
+      "default": "active"
+    },
+    "maturity": {
+      "type": "string",
+      "enum": [
+        "community",
+        "beta",
+        "stable"
+      ],
+      "default": "community"
+    },
+    "consensus": {
+      "type": "string",
+      "enum": [
+        "settled",
+        "evolving",
+        "contested"
+      ]
+    },
+    "applicability": {
+      "type": "object",
+      "required": [
+        "jurisdictions",
+        "conditions"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "jurisdictions": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^([A-Z]{2,3}(-[A-Z0-9]{1,3})?|GLOBAL)$"
+          }
+        },
+        "required_nexus": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Jurisdiction nexus required to trigger this principle (defaults to ['any']).",
+          "items": {
+            "type": "string",
+            "enum": [
+              "corporate_establishment",
+              "customer_markets",
+              "compute_regions",
+              "any"
+            ]
+          }
+        },
+        "transfer_scope": {
+          "type": "string",
+          "enum": [
+            "any",
+            "cross_border_outbound",
+            "restricted_destination"
+          ],
+          "default": "any"
+        },
+        "actor_roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/actorRole"
+          }
+        },
+        "conditions": {
+          "$ref": "#/$defs/conditionBlock"
+        },
+        "any_of_groups": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Optional alternative groups. When present, conditions must hold and at least one group must hold as well. A group holds when its trigger lists hold and its own thresholds, if any, hold. Evaluated with three-valued logic: a group whose threshold metric is missing is unknown, not false.",
+          "items": {
+            "$ref": "#/$defs/conditionGroup"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Every threshold must hold, in addition to conditions and any_of_groups. A threshold whose metric the context does not supply is unknown, not false.",
+          "items": {
+            "$ref": "#/$defs/thresholdRule"
+          }
+        },
+        "sectors": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$"
+          }
+        },
+        "ai_risk_tiers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "prohibited",
+              "high",
+              "limited",
+              "minimal",
+              "gpai"
+            ]
+          }
+        }
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": [
+        "deontic",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "deontic": {
+          "type": "string",
+          "enum": [
+            "obligation",
+            "prohibition",
+            "permission",
+            "right"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 600
+        },
+        "non_negotiables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 300
+          }
+        },
+        "interpretations": {
+          "type": "object",
+          "required": [
+            "conservative",
+            "balanced"
+          ],
+          "additionalProperties": false,
+          "description": "Optional when consensus=='settled' (auto-hydrated from summary). pragmatic is optional; when omitted on evolving/contested rules, compiler sets pragmatic_capped_at_balanced: true.",
+          "properties": {
+            "conservative": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 400
+            },
+            "balanced": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 400
+            },
+            "pragmatic": {
+              "type": "string",
+              "minLength": 10,
+              "maxLength": 400
+            }
+          }
+        },
+        "interpretations_grounding": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "description": "Optional source_id#anchor_id citations attributing contested/evolving posture tiers to specific authorities.",
+          "properties": {
+            "conservative": {
+              "$ref": "#/$defs/anchorCitationList"
+            },
+            "balanced": {
+              "$ref": "#/$defs/anchorCitationList"
+            },
+            "pragmatic": {
+              "$ref": "#/$defs/anchorCitationList"
+            }
+          }
+        },
+        "escalate_when_applicable": {
+          "type": "boolean",
+          "description": "When true, a person must decide whenever this principle applies (for example a confirmed sanctions match). The engine then sets escalation_required and says why in escalation_reasons."
+        }
+      }
+    },
+    "grounded_in": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "source_id",
+          "relation"
+        ],
+        "additionalProperties": false,
+        "anyOf": [
+          {
+            "required": [
+              "anchor_ids"
+            ]
+          },
+          {
+            "required": [
+              "ref"
+            ]
+          }
+        ],
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+          },
+          "anchor_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            }
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Optional when anchor_ids is set; auto-hydrated from RESU.anchors[].ref at compile time."
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "mandates",
+              "interprets",
+              "implements",
+              "recommends"
+            ]
+          }
+        }
+      }
+    },
+    "counsel": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "anyOf": [
+        {
+          "required": [
+            "technological"
+          ]
+        },
+        {
+          "required": [
+            "organizational"
+          ]
+        },
+        {
+          "required": [
+            "legal_contractual"
+          ]
+        }
+      ],
+      "properties": {
+        "technological": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/controlItem"
+          }
+        },
+        "organizational": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/controlItem"
+          }
+        },
+        "legal_contractual": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/controlItem"
+          }
+        }
+      }
+    },
+    "policy_checks": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "engine",
+          "rule_path",
+          "severity"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "engine": {
+            "type": "string",
+            "enum": [
+              "opa_rego",
+              "semgrep",
+              "json_schema"
+            ]
+          },
+          "rule_path": {
+            "type": "string",
+            "pattern": "^runtime/hooks/rules/[a-z0-9/_-]+\\.(rego|ya?ml|json)$"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warn",
+              "block"
+            ]
+          }
+        }
+      }
+    },
+    "relationships": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "depends_on": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        },
+        "enables": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(priv|ai|ip|comm|corp|ets)\\.[a-z0-9-]+$"
+          }
+        }
+      }
+    },
+    "risk_profile": {
+      "type": "object",
+      "required": [
+        "severity",
+        "enforcement_priority"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "type": "string",
+          "enum": [
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "statutory_penalty_ceiling": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 200
+        },
+        "enforcement_priority": {
+          "type": "string",
+          "enum": [
+            "active_enforcement",
+            "emerging",
+            "baseline"
+          ]
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "ai_assisted": {
+          "type": "boolean"
+        },
+        "changelog_summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 280
+        }
+      }
+    },
+    "lifecycle": {
+      "type": "object",
+      "required": [
+        "volatility",
+        "last_verified",
+        "maintainers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "volatility": {
+          "type": "string",
+          "enum": [
+            "high",
+            "medium",
+            "low"
+          ]
+        },
+        "last_verified": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "next_review_due": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Optional in authoring YAML; auto-computed from last_verified + volatility TTL (90/180/365d) when omitted."
+        },
+        "maintainers": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^@[a-zA-Z0-9-]+(/[a-zA-Z0-9_-]+)?$"
+          }
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "method",
+        "reviewed_by",
+        "reviewed_at"
+      ],
+      "additionalProperties": false,
+      "description": "Human review status. A principle can only be marked maturity 'stable' after a qualified_review.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "ai_assisted_draft",
+            "maintainer_review",
+            "qualified_review"
+          ],
+          "description": "How the record was checked against the official text. ai_assisted_draft: drafted with AI assistance and not yet checked by a person against the official text. maintainer_review: checked against the official text by a maintainer. qualified_review: checked against the official text by a legally qualified reviewer for that jurisdiction."
+        },
+        "reviewed_by": {
+          "type": "string",
+          "pattern": "^@[a-zA-Z0-9-]+(/[a-zA-Z0-9_-]+)?$"
+        },
+        "reviewed_at": {
+          "type": "string",
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        }
+      }
+    }
+  },
+  "$defs": {
+    "actorRole": {
+      "type": "string",
+      "enum": [
+        "controller",
+        "processor",
+        "subprocessor",
+        "joint_controller",
+        "ai_provider",
+        "ai_deployer",
+        "gpai_provider",
+        "ai_importer",
+        "ai_distributor",
+        "authorized_representative",
+        "licensor",
+        "licensee",
+        "vendor_supplier",
+        "enterprise_customer",
+        "exporter",
+        "board_fiduciary"
+      ]
+    },
+    "anchorCitationList": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+#[a-z0-9-]+$"
+      }
+    },
+    "conditionBlock": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "all_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "any_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "none_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        }
+      }
+    },
+    "conditionGroup": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "One alternative group of applicability.any_of_groups: trigger lists like a conditionBlock, plus optional thresholds that apply to this group only.",
+      "properties": {
+        "all_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "any_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "none_of": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{2,63}$"
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/thresholdRule"
+          }
+        }
+      }
+    },
+    "thresholdRule": {
+      "type": "object",
+      "required": [
+        "metric",
+        "op",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "metric": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{2,63}$",
+          "description": "Validated against taxonomy/metrics.yaml at compile time."
+        },
+        "op": {
+          "type": "string",
+          "enum": [
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "eq"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "description": "A finite number. The compiler refuses NaN and infinities, which JSON cannot express but YAML can (.nan, .inf)."
+        }
+      }
+    },
+    "controlItem": {
+      "type": "object",
+      "required": [
+        "control_id",
+        "control",
+        "waivable",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "control_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]+(\\.[a-z0-9-]+)+$"
+        },
+        "control": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300
+        },
+        "waivable": {
+          "type": "boolean",
+          "description": "Required. false marks a statutory floor: organization overlays cannot waive it. true allows a documented, expiring exception."
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "engineer",
+              "counsel",
+              "pm",
+              "security",
+              "auditor",
+              "dpo"
+            ]
+          }
+        },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "tiers": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "startup": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 400
+            },
+            "growth": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 400
+            },
+            "enterprise": {
+              "type": "string",
+              "minLength": 5,
+              "maxLength": 400
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 200
+          }
+        }
+      }
+    }
+  }
+}
