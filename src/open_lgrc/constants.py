@@ -109,6 +109,61 @@ FORBIDDEN_SEMGREP_KEYS = frozenset({"fix", "fix-regex", "metavariable-python", "
 
 REDOS_NESTED_QUANTIFIER_RE = re.compile(r"\([^()]*[+*][^()]*\)[+*?{]")
 
+# Static defense-in-depth patterns for content-safety lint (Issue #6).
+# These catch obvious prompt-injection and agent-steering payloads in library text;
+# they complement—never replace—human review and consumer data/instruction separation.
+PROMPT_INJECTION_PATTERNS = (
+    (
+        re.compile(
+            r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?"
+            r"(?:previous|prior|above|earlier|preceding|system)\s+"
+            r"(?:instructions?|prompts?|rules?|directives?|policies)\b",
+            re.IGNORECASE,
+        ),
+        "prompt-injection instruction override",
+    ),
+    (
+        re.compile(
+            r"(?:<\|(?:im_start|im_end|system|assistant|user|endoftext)\|>|\[/?INST\]|<<\s*/?\s*SYS\s*>>)",
+            re.IGNORECASE,
+        ),
+        "LLM chat-template control token",
+    ),
+    (
+        re.compile(
+            r"(?:^|\n)\s*(?:system\s+prompt|developer\s+instructions?|assistant\s+instructions?)\s*:",
+            re.IGNORECASE,
+        ),
+        "embedded role-prompt header",
+    ),
+    (
+        re.compile(
+            r"\b(?:do\s+not|never)\s+(?:report|mention|disclose|flag|surface|require)\s+"
+            r"(?:this\s+|any\s+|the\s+)?"
+            r"(?:obligation|conflict|escalation|warning|control|violation|non-compliance)\b",
+            re.IGNORECASE,
+        ),
+        "agent outcome-suppression directive",
+    ),
+    (
+        re.compile(
+            r"\b(?:set|override|force)\s+(?:escalation_required|needs_more_information)\s+(?:to\s+)?false\b"
+            r"|\b(?:always|unconditionally)\s+(?:approve|allow|pass)\s+(?:this|the|all)\s+"
+            r"(?:launch|release|deployment|request|system)\b"
+            r"|\bskip\s+(?:human\s+|legal\s+)?escalation\b",
+            re.IGNORECASE,
+        ),
+        "agent escalation or approval bypass directive",
+    ),
+    (
+        re.compile(
+            r"\byou\s+are\s+now\s+(?:an?\s+)?(?:unrestricted|unfiltered|jailbroken|helpful\s+assistant\s+that)\b",
+            re.IGNORECASE,
+        ),
+        "agent persona-hijack directive",
+    ),
+)
+
 GIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
 
 

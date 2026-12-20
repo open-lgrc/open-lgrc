@@ -26,3 +26,8 @@ Open LGRC is a knowledge base that people and AI agents rely on to decide what t
 - **Supply chain.** Unpinned or compromised CI actions or dependencies.
 
 A legal inaccuracy is not a security issue by itself. Report it with the *Legal inaccuracy or outdated source* issue form, unless it is part of an attempt to hide an obligation.
+
+## Security documentation
+
+- [Threat model](docs/threat-model.md) — trust boundaries, prompt-injection and content-safety controls, watcher SSRF limits, policy-hook sandboxing, and consumer guidance.
+- [OSPS Baseline Level 1 self-assessment](docs/security/osps-baseline-l1.md) — mapping against OpenSSF OSPS Baseline v2026.08.28, complemented by the [OpenSSF Scorecard workflow](.github/workflows/scorecard.yml).

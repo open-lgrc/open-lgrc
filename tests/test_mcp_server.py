@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -554,7 +555,8 @@ def test_an_evaluation_after_the_graphs_reference_date_says_so(tools):
     result = tools.evaluate_context(context, "hr-screening-ai")
     days = (dt.date(2030, 1, 1) - REF_DATE).days
     gap = [note for note in result["notes"] if "reference date" in note]
-    assert len(gap) == 1 and gap[0].startswith(f"The evaluation date 2030-01-01 is {days} days after the graph's reference date 2026-12-18.")
+    expected_prefix = f"The evaluation date 2030-01-01 is {days} days after the graph's reference date {REF_DATE.isoformat()}."
+    assert len(gap) == 1 and gap[0].startswith(expected_prefix)
     assert (
         "principle ai.special-category-bias-detection: review was due on 2027-03-18; re-verify before relying on it"
         in result["evaluation"]["review_warnings"]
@@ -735,14 +737,25 @@ def test_list_principles_filters_like_the_engine(tools, baseline):
     def ids(**filters):
         return [row["id"] for row in tools.list_principles(**filters)["principles"]]
 
-    assert ids(domain="privacy") == ["priv.data-minimization", "priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
+    expected_privacy = sorted(pid for pid, p in baseline["principles"].items() if p["domain"] == "privacy")
+    assert ids(domain="privacy") == expected_privacy
+    assert {"priv.data-minimization", "priv.il-dpo-appointment", "priv.cn-large-scale-network-data", "priv.kr-pipa-potential-breach-notice"} <= set(
+        expected_privacy
+    )
     # EU- and EEA-scoped principles cover DE; Norway gets only the EEA ones, because the AI Act is EU law only.
-    assert ids(jurisdiction="DE") == ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"]
+    assert ids(jurisdiction="DE") == [
+        "ai.eu-synthetic-content-marking",
+        "ai.eu-transparency-disclosure",
+        "ai.high-risk-bias-examination",
+        "ai.special-category-bias-detection",
+        "priv.data-minimization",
+    ]
     assert ids(jurisdiction="NO") == ["priv.data-minimization"]
     assert ids(jurisdiction="US-CA") == ["ets.sanctions-50pct-screening"]  # US-scoped principles cover US-CA
     assert ids(jurisdiction="DE-BY") == ids(jurisdiction="DE")  # every subdivision rolls up to its country and its blocs
     assert ids(jurisdiction="GB-SCT") == ["priv.data-minimization"]
     assert ids(domain="privacy", jurisdiction="IL") == ["priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
+    assert ids(domain="commercial", jurisdiction="VN") == ["comm.vn-ai-deployer-reimbursement"]
     assert ids(jurisdiction="GLOBAL") == []
     for code in ("DE", "DE-BY", "US-CA", "GB-SCT", "EU"):  # the filter is the engine's own test
         expected = [
@@ -761,7 +774,13 @@ def test_list_principles_reads_aliases_and_flags_uncovered_codes(tools):
     assert listing("GB") == (["priv.data-minimization"], [])
     assert listing("UK") == (["priv.data-minimization"], ["jurisdiction: 'UK' was read as 'GB' (ISO 3166-1)"])
     assert listing("EL") == (
-        ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"],
+        [
+            "ai.eu-synthetic-content-marking",
+            "ai.eu-transparency-disclosure",
+            "ai.high-risk-bias-examination",
+            "ai.special-category-bias-detection",
+            "priv.data-minimization",
+        ],
         ["jurisdiction: 'EL' was read as 'GR' (ISO 3166-1)"],
     )
     assert listing("JP") == ([], ["No principle in this graph is scoped to JP; an empty result for JP does not mean there are no obligations there"])
@@ -1105,13 +1124,14 @@ def test_server_registers_six_read_only_tools_and_the_about_resource(server, too
     assert json.loads(about.content) == tools.about()
 
 
-def test_server_returns_answers_as_structured_content(server):
+def test_server_returns_answers_as_structured_content(server, baseline):
     async def scenario():
         return await server.call_tool("lgrc_list_principles", {"domain": "privacy"})
 
     result = run_async(scenario)
     assert result.is_error is False
-    assert result.structured_content["count"] == 4
+    expected_count = sum(1 for p in baseline["principles"].values() if p["domain"] == "privacy")
+    assert result.structured_content["count"] == expected_count
     assert json.loads(result.content[0].text) == result.structured_content
 
 
@@ -1326,7 +1346,13 @@ def test_protocol_level_failures_over_stdio_are_json_rpc_errors_and_numbers_are_
         assert answer_to(received, request_id)["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
     assert answer_to(received, 14)["error"] == {"code": -32601, "message": "Method not found", "data": "lgrc/evaluate"}
     assert answer_to(received, 11)["result"]["isError"] is False  # the lines that got no answer broke nothing
-    answered = sorted(str(message["id"]) for message in received if "method" not in message)
+    # mcp 2.3 drops requests whose id is neither string nor int (15.5) or whose integer exceeds Python's digit
+    # limit (16); mcp 2.4 answers them with JSON-RPC -32600 (Invalid request) or -32700 (Parse error) and id: null.
+    null_id_messages = [message for message in received if "method" not in message and message.get("id") is None]
+    assert len(null_id_messages) <= (2 if INT_DIGIT_LIMIT else 1)
+    for message in null_id_messages:
+        assert "result" not in message and message["error"]["code"] in {-32600, -32700}
+    answered = sorted(str(message["id"]) for message in received if "method" not in message and message.get("id") is not None)
     assert answered == sorted(["init", *map(str, literals), "9", "10", "11", "12", "13", "14"])
 
 
@@ -1366,7 +1392,9 @@ def test_a_request_that_repeats_a_key_is_refused_over_stdio_never_run(tmp_path):
         assert ENVELOPE <= set(payload) and payload["error"] == "repeated_key"
         return payload
 
-    assert answer_to(received, "early")["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
+    early_error = answer_to(received, "early")["error"]
+    assert early_error["code"] == -32602 and early_error["data"] == ""
+    assert early_error["message"] in {"Invalid request parameters", "Received request before initialization was complete"}
     assert "Refused request 'early': the JSON-RPC message repeats the key 'protocolVersion' in params; send each key once" in log
     payload = refusal_of(2)
     assert payload["tool"] == "lgrc_evaluate_context"
@@ -1595,6 +1623,8 @@ def test_setup_refuses_a_graph_with_nan_or_infinity(tmp_path):
     text = GRAPH.read_text(encoding="utf-8")
     for constant in ("NaN", "Infinity"):
         path = tmp_path / f"{constant}.json"
-        path.write_text(text.replace('"reference_date": "2026-12-18"', f'"reference_date": "2026-12-18", "x": {constant}', 1), encoding="utf-8")
+        mutated = re.sub(r'("reference_date":\s*"[^"]+")', rf'\1, "x": {constant}', text, count=1)
+        assert mutated != text
+        path.write_text(mutated, encoding="utf-8")
         with pytest.raises(ServerSetupError, match=f"is not a valid compiled graph: {constant} is not a JSON number"):
             load_tools(path, schemas_dir=ROOT / "schemas")

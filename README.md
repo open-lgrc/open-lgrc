@@ -1,5 +1,7 @@
 # Open LGRC
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/open-lgrc/open-lgrc/badge)](https://scorecard.dev/viewer/?uri=github.com/open-lgrc/open-lgrc)
+
 An open schema, a source-grounded library and a reference engine for legal, governance, risk and compliance (LGRC) obligations.
 
 > **Draft specification 0.1.** The seed library was drafted with AI assistance and has not yet had a qualified legal review. Open LGRC is not legal advice and is provided as is, without warranty; you use it at your own risk. Read the [disclaimer](DISCLAIMER.md).
@@ -35,6 +37,7 @@ Evaluate a scenario. An HR-tech SaaS company established in Israel, with custome
 ```bash
 lgrc evaluate --context evals/eval.saas-llm-eu-il.yaml \
   --overlay examples/overlays/org-overlay.example.yaml --system-id hr-screening-ai
+# Pass --format markdown for a PR or Jira-ready compliance brief.
 ```
 
 An excerpt of the result:
@@ -87,7 +90,13 @@ pip install -e ".[mcp]"
 lgrc mcp --graph dist/lgrc-graph.json
 ```
 
-See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client.
+See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client, and [skills/open-lgrc/SKILL.md](skills/open-lgrc/SKILL.md) for an agent workflow skill. Drop-in PR, Jira intake, CI gate, and vendor flow-down templates live in [`examples/templates/`](examples/templates/).
+
+## Security and governance
+
+- [Threat model](docs/threat-model.md) — prompt-injection defenses, citation verification, watcher SSRF limits, and hook sandboxing.
+- [OSPS Baseline Level 1 self-assessment](docs/security/osps-baseline-l1.md) — security posture mapped to OpenSSF OSPS Baseline v2026.08.28.
+- [Draft RFCs](docs/rfc/) — upcoming specification proposals open for public comment per [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Contributing
 

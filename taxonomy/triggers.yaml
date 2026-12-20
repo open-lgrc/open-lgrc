@@ -92,3 +92,56 @@ triggers:
     description: "Conveying a GPL-family program to others, or offering a modified AGPLv3 program to users who interact with it remotely over a network (AGPLv3 section 13). No user count applies."
     synonyms: ["agpl_network_use", "gpl_conveying"]
     positive_examples: ["Running a modified AGPLv3 service that customers use over the internet"]
+  - id: "ai_direct_user_interaction"
+    domain: "ai-governance"
+    description: "Operating or providing an AI system intended to interact directly with natural persons, such as a conversational assistant or customer-support agent."
+    synonyms: ["ai_chatbot", "conversational_ai", "human_facing_ai"]
+    positive_examples: ["Deploying a customer-support chatbot that responds directly to end users"]
+  - id: "synthetic_content_generation"
+    domain: "ai-governance"
+    description: "Generating or substantially manipulating synthetic text, image, audio, video or virtual-scene content with an AI system."
+    synonyms: ["generative_ai_output", "ai_media_generation", "synthetic_media"]
+    positive_examples: ["Generating marketing images, voiceovers or text summaries with a foundation model"]
+  - id: "assistive_standard_editing_only"
+    domain: "ai-governance"
+    description: "AI functionality limited to an assistive standard-editing role that does not substantially alter input data provided by the deployer or its semantics (EU AI Act Art. 50(2) carve-out)."
+    synonyms: ["spellcheck_only", "non_substantive_ai_edit"]
+    positive_examples: ["Grammar and formatting suggestions that preserve user-authored meaning"]
+  - id: "emotion_or_biometric_categorisation"
+    domain: "ai-governance"
+    description: "Operating an emotion recognition system or a biometric categorisation system that exposes natural persons to its operation (EU AI Act Art. 50(3))."
+    synonyms: ["emotion_recognition", "biometric_categorization"]
+  - id: "deepfake_or_public_interest_ai_content"
+    domain: "ai-governance"
+    description: "Publishing or deploying AI-generated or manipulated image, audio or video constituting a deepfake or realistic simulation of real persons or events, or AI-generated text published to inform the public on matters of public interest."
+    synonyms: ["deepfake_disclosure", "ai_news_generation", "synthetic_likeness"]
+  - id: "ai_content_distribution_platform"
+    domain: "ai-governance"
+    description: "Operating a network information-content dissemination platform that hosts, publishes or distributes user or AI-generated content."
+    synonyms: ["ugc_platform", "content_distribution_service"]
+  - id: "ai_rebranded_third_party_model"
+    domain: "ai-governance"
+    description: "Circulating or putting a third-party AI system into use under the organization's own name, brand or trademark."
+    synonyms: ["white_label_ai", "rebranded_ai_provider"]
+    positive_examples: ["Wrapping a third-party LLM API inside a proprietary branded product without preserving upstream identity"]
+  - id: "medium_risk_ai_deployment"
+    domain: "ai-governance"
+    description: "Putting into service or operating an AI system classified as medium risk (for example under Vietnam Law on AI No. 134/2025/QH15 Art. 10 and Art. 15)."
+    synonyms: ["vn_medium_risk_ai"]
+  - id: "third_party_ai_procurement"
+    domain: "commercial"
+    description: "Procuring, licensing or contracting for a third-party AI system or model for commercial deployment."
+    synonyms: ["ai_vendor_contracting", "ai_supplier_agreement"]
+    positive_examples: ["Signing a master agreement to deploy a vendor's high-risk screening AI model"]
+  - id: "network_data_processing"
+    domain: "privacy"
+    description: "Collecting, storing, using, processing, transmitting, providing or publicly disclosing electronic data over a network."
+    synonyms: ["online_data_processing", "electronic_data_handling"]
+  - id: "personal_data_breach_suspected"
+    domain: "privacy"
+    description: "Becoming aware of a potential or likely personal data breach, including suspected leakage, forgery, alteration or ransomware damage before forensic confirmation."
+    synonyms: ["suspected_data_leak", "likely_personal_data_breach"]
+  - id: "personal_data_breach_confirmed"
+    domain: "privacy"
+    description: "Confirmed unauthorized access, leakage, loss, theft, forgery, alteration or damage affecting personal data."
+    synonyms: ["confirmed_data_breach", "pii_breach"]

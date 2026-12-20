@@ -22,16 +22,21 @@ phased_dates:
     milestone: "Enters into force. It amends the AI Act: it inserts Art. 4a, deletes Art. 10(5) and sets new application dates in Arts 111 and 113"
 anchors:
   - anchor_id: "recitals-art-4a"
-    ref: "Recitals on Article 4a"
-    summary: "The recitals present Article 4a of the AI Act as the Union-law basis relevant to GDPR Art. 9(2)(g) (substantial public interest) for processing special categories of personal data to detect and correct bias, and point to 2026-08-02 as the date from which it applies."
+    ref: "Recital (9)"
+    summary: "Recital (9) presents Article 4a as extending the substantial-public-interest legal basis under GDPR Art. 9(2)(g) to deployers of high-risk systems and providers/deployers of other systems and models, and states that Article 4a should apply from the date of entry into application of Regulation (EU) 2024/1689 (2026-08-02)."
+  - anchor_id: "art-4"
+    ref: "Article 4"
+    summary: "Regulation (EU) 2026/1744 enters into force on the third day following its publication in the Official Journal of the European Union (published 24 July 2026; in force 27 July 2026)."
+    effective_date: "2026-07-27"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
-  url: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng"
+  feed_type: "api"
+  url: "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232026R1744%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:c0b079a0aa85b13823d00376e359b2b791c3e5f943cc8e5186e25d0bfe75733f"
 verification:
   verified_by: "@royazr"
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-20"
   method: "ai_assisted_draft"

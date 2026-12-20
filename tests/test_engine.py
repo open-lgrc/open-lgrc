@@ -239,3 +239,43 @@ def test_answers_carry_citations(graph, overlay):
     cited = {(c["principle_id"], c["source_id"]) for c in result["citations"]}
     assert ("ai.special-category-bias-detection", "eu.ai-act.2024") in cited
     assert all(c["url"].startswith("https://") for c in result["citations"])
+
+
+def test_eu_art50_assistive_editing_carveout_and_upcoming_date(graph):
+    base = {
+        "as_of_date": "2026-12-20",
+        "jurisdictions": ["DE"],
+        "jurisdiction_nexus": {"customer_markets": ["DE"]},
+        "actor_roles": ["ai_provider"],
+        "triggers": ["ai_direct_user_interaction", "synthetic_content_generation", "assistive_standard_editing_only"],
+    }
+    carved_out = evaluate(graph, base, default_as_of=REF_DATE)
+    assert carved_out["matched_principles"] == ["ai.eu-transparency-disclosure"]
+
+    before_aug = {**base, "as_of_date": "2026-06-01", "triggers": ["ai_direct_user_interaction", "synthetic_content_generation"]}
+    upcoming = evaluate(graph, before_aug, default_as_of=REF_DATE)
+    assert upcoming["matched_principles"] == []
+    assert upcoming["upcoming_principles"] == [
+        {"principle_id": "ai.eu-synthetic-content-marking", "applies_from": "2026-08-02", "needs_more_information": False},
+        {"principle_id": "ai.eu-transparency-disclosure", "applies_from": "2026-08-02", "needs_more_information": False},
+    ]
+
+
+def test_china_decree_790_10m_threshold_boundary_and_fail_closed(graph):
+    base = {
+        "as_of_date": "2026-12-20",
+        "jurisdictions": ["CN"],
+        "jurisdiction_nexus": {"customer_markets": ["CN"]},
+        "actor_roles": ["controller"],
+        "triggers": ["personal_data_collection", "network_data_processing"],
+    }
+    unknown = evaluate(graph, base, default_as_of=REF_DATE)
+    assert unknown["needs_more_information"] is True
+    assert unknown["unknown_threshold_principles"] == [{"principle_id": "priv.cn-large-scale-network-data", "missing_metrics": ["records_count"]}]
+
+    below = evaluate(graph, {**base, "metrics": {"records_count": 9_999_999}}, default_as_of=REF_DATE)
+    assert below["matched_principles"] == []
+    assert below["needs_more_information"] is False
+
+    at_threshold = evaluate(graph, {**base, "metrics": {"records_count": 10_000_000}}, default_as_of=REF_DATE)
+    assert at_threshold["matched_principles"] == ["priv.cn-large-scale-network-data"]

@@ -165,6 +165,131 @@ def _read_yaml_file(path: Path, what: str) -> tuple[Any, str | None]:
         return None, f"the {what} file {path} is not valid YAML: {exc}"
 
 
+def format_evaluation_markdown(result: dict[str, Any], *, graph: Graph | None = None) -> str:
+    """Render an evaluation result as a concise Markdown brief for PRs, tickets, and human review."""
+    lines: list[str] = [
+        "# Open LGRC Evaluation Summary",
+        "",
+        f"- **Evaluated as of:** `{result['evaluated_as_of_date']}`",
+        f"- **Graph digest:** `{result['graph_digest']}`",
+        f"- **Escalation required:** `{'yes' if result['escalation_required'] else 'no'}`",
+        f"- **Needs more information:** `{'yes' if result['needs_more_information'] else 'no'}`",
+    ]
+    if result.get("escalation_reasons"):
+        lines.append("- **Escalation reasons:**")
+        for reason in result["escalation_reasons"]:
+            lines.append(f"  - {reason}")
+
+    appetites = result.get("effective_appetites") or {}
+    if appetites:
+        appetite_str = ", ".join(f"`{dom}={app}`" for dom, app in sorted(appetites.items()))
+        lines.append(f"- **Effective appetites:** {appetite_str}")
+
+    review_map = result.get("principle_review") or {}
+
+    def _review_tag(pid: str) -> str:
+        rev = review_map.get(pid) or {}
+        verified = "verified" if rev.get("verified") else "unverified"
+        maturity = rev.get("maturity") or "unknown"
+        method = rev.get("review_method")
+        if method:
+            detail = f"`{maturity}`, `{method}`"
+        elif rev.get("ai_assisted"):
+            detail = f"`{maturity}`, `ai_assisted_draft`"
+        else:
+            detail = f"`{maturity}`, `unreviewed`"
+        return f"{verified} ({detail})"
+
+    def _title_suffix(pid: str) -> str:
+        if graph is not None and pid in graph.principles:
+            title = graph.principles[pid].get("title")
+            if title:
+                return f" — {title}"
+        return ""
+
+    lines.extend(["", "## Matched Principles", ""])
+    matched = result.get("matched_principles") or []
+    if matched:
+        for pid in matched:
+            lines.append(f"- `{pid}`{_title_suffix(pid)} [{_review_tag(pid)}]")
+    else:
+        lines.append("_None matched on the evaluation date._")
+
+    unknown_t = result.get("unknown_threshold_principles") or []
+    unknown_n = result.get("unknown_nexus_principles") or []
+    if unknown_t or unknown_n:
+        lines.extend(["", "## Undetermined Principles (More Information Needed)", ""])
+        for item in unknown_t:
+            pid = item["principle_id"]
+            missing = ", ".join(f"`{m}`" for m in item["missing_metrics"])
+            lines.append(f"- `{pid}`{_title_suffix(pid)}: missing metric(s) {missing} [{_review_tag(pid)}]")
+        for item in unknown_n:
+            pid = item["principle_id"]
+            missing = ", ".join(f"`{n}`" for n in item["missing_nexus"])
+            lines.append(f"- `{pid}`{_title_suffix(pid)}: missing nexus {missing} [{_review_tag(pid)}]")
+
+    upcoming_p = result.get("upcoming_principles") or []
+    upcoming_c = result.get("upcoming_conflicts") or []
+    if upcoming_p or upcoming_c:
+        lines.extend(["", "## Upcoming Obligations", ""])
+        for item in upcoming_p:
+            pid = item["principle_id"]
+            extra = " (needs more information)" if item.get("needs_more_information") else ""
+            lines.append(f"- `{pid}`{_title_suffix(pid)}: applies from `{item['applies_from']}`{extra} [{_review_tag(pid)}]")
+        for item in upcoming_c:
+            lines.append(f"- Conflict `{item['conflict_id']}`: active from `{item['applies_from']}`")
+
+    matched_c = result.get("matched_conflicts") or []
+    potential_c = result.get("potential_conflicts") or []
+    if matched_c or potential_c:
+        lines.extend(["", "## Conflicts", ""])
+        for item in matched_c:
+            paths = ", ".join(f"`{p}`" for p in item.get("selected_paths") or []) or "_none (escalate)_"
+            lines.append(f"- `{item['conflict_id']}` (appetite: `{item['effective_appetite']}`; selected path(s): {paths})")
+        for item in potential_c:
+            cid = item["conflict_id"] if isinstance(item, dict) else str(item)
+            lines.append(f"- Potential conflict `{cid}` (pending missing context)")
+
+    lines.extend(["", "## Controls", ""])
+    req_controls = result.get("required_controls") or []
+    waived_controls = result.get("waived_controls") or []
+    lines.append(f"- **Required ({len(req_controls)}):** " + (", ".join(f"`{c}`" for c in req_controls) if req_controls else "_none_"))
+    if waived_controls:
+        lines.append(f"- **Waived by overlay ({len(waived_controls)}):** " + ", ".join(f"`{c}`" for c in waived_controls))
+    for warn in result.get("exception_warnings") or []:
+        lines.append(f"- **Exception warning:** {warn}")
+
+    citations = result.get("citations") or []
+    if citations:
+        lines.extend(["", "## Citations", ""])
+        for cite in citations:
+            ref = f" ({cite['ref']})" if cite.get("ref") else ""
+            url = cite.get("url", "")
+            link = f"[{cite['source_id']}]({url})" if url else f"`{cite['source_id']}`"
+            lines.append(f"- `{cite['principle_id']}` -> {link}{ref} [`{cite['relation']}`]")
+
+    notices: list[tuple[str, list[str]]] = [
+        ("Jurisdiction notice", result.get("jurisdiction_notices") or []),
+        ("Translation notice", result.get("translation_notices") or []),
+        ("Source drift warning", result.get("source_drift_warnings") or []),
+        ("Review warning", result.get("review_warnings") or []),
+    ]
+    if any(items for _, items in notices):
+        lines.extend(["", "## Notices and Warnings", ""])
+        for heading, items in notices:
+            for item in items:
+                lines.append(f"- **{heading}:** {item}")
+
+    lines.extend(
+        [
+            "",
+            "> Informational only, not legal advice. Provided as is, without warranty. Verify against the cited official texts.",
+            "> Attribution: Open LGRC contributors, https://github.com/open-lgrc/open-lgrc (CC BY 4.0).",
+        ]
+    )
+    return "\n".join(lines)
+
+
 def cmd_evaluate(args: argparse.Namespace) -> int:
     """Evaluate a context file. Every failure ends in a message and exit code 2, never a traceback."""
     try:
@@ -191,7 +316,10 @@ def cmd_evaluate(args: argparse.Namespace) -> int:
         return 2
     except Exception as exc:  # noqa: BLE001 - the last guard: a malformed graph ends in a message, not a traceback
         return _fail(f"the graph could not be evaluated ({type(exc).__name__}: {exc}). Rebuild it with `lgrc build`.")
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    if getattr(args, "format", "json") == "markdown":
+        print(format_evaluation_markdown(result, graph=graph))
+    else:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 
 
@@ -277,6 +405,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--graph", default=Layout.DIST_GRAPH, help=f"compiled graph (default: {Layout.DIST_GRAPH})")
     p.add_argument("--overlay", help="optional organization overlay YAML")
     p.add_argument("--system-id", help="optional system id inside the overlay")
+    p.add_argument("--format", choices=["json", "markdown"], default="json", help="output format (default: json)")
     p.set_defaults(func=cmd_evaluate)
 
     p = with_root(sub.add_parser("diff", help="jurisdictions whose outcome may change between two commits"))

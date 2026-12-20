@@ -15,7 +15,7 @@ metrics:
     domain: "commercial"
     unit: "count"
     minimum: 0
-    description: "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 business users."
+    description: "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 yearly active business users."
   - id: "training_flops"
     domain: "ai-governance"
     unit: "flops"
@@ -25,7 +25,7 @@ metrics:
     domain: "privacy"
     unit: "count"
     minimum: 0
-    description: "Distinct people whose personal data a database or activity holds. Israel: high security level at 100,000 or more, data brokers above 10,000. The CCPA instead counts consumers or households whose data is bought, sold or shared."
+    description: "Distinct people whose personal data a database or activity holds (Israel high level >=100,000, brokers >10,000; China Decree 790 Art. 28 >=10,000,000). CCPA instead counts consumers/households whose data is bought, sold or shared."
   - id: "authorized_users_count"
     domain: "privacy"
     unit: "count"

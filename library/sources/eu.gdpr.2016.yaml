@@ -21,7 +21,7 @@ phased_dates:
   - date: "2018-07-20"
     milestone: "Applies in Iceland, Liechtenstein and Norway (EEA Joint Committee Decision 154/2018)"
   - date: "2026-12-16"
-    milestone: "Omnibus IV regulation of this date (procedure 2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1) and 42(1) once in force, 20 days after OJ publication, still unconfirmed on 2026-12-18"
+    milestone: "Omnibus IV (2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1), 42(1) 20 days after OJ publication; still unpublished in CELLAR/OJ on 2026-12-20"
 anchors:
   - anchor_id: "art-5-1-b"
     ref: "Art. 5(1)(b)"
@@ -45,12 +45,13 @@ anchors:
     effective_date: "2018-05-25"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
-  url: "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng"
+  feed_type: "api"
+  url: "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232016R0679%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:20d16d9d6a851d5e838cc61d13f9211c8d939999a8a591b3008136977ee96a5c"
 verification:
   verified_by: "@royazr"
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-20"
   method: "ai_assisted_draft"

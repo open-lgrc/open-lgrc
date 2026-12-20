@@ -1,0 +1,71 @@
+id: "priv.kr-pipa-potential-breach-notice"
+schema_version: "0.1"
+domain: "privacy"
+title: "Notify Korean data subjects of potential or confirmed breaches, including ransomware alteration and redress info (South Korea)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["KR"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection"]
+    any_of: ["personal_data_breach_suspected", "personal_data_breach_confirmed"]
+
+rule:
+  deontic: "obligation"
+  summary: "As summarized in PIPC's official notice of the amended PIPA taking effect 11 September 2026, personal data processors must notify data subjects and report not only confirmed leaks but also potential or likely breaches, including ransomware-related forgery, alteration or damage to personal information, and must include redress information (damages and dispute-mediation remedies) in breach notices. Repeated or severe breaches carry punitive turnover sanctions up to 10% of annual turnover, with statutory mitigation for documented preventive privacy investments absent intent or gross negligence."
+  non_negotiables:
+    - "Trigger Korean breach triage and subject notification workflows when a personal data leak, forgery, alteration or ransomware damage is likely, without waiting for full forensic confirmation."
+    - "Include information on redress remedies (damages and personal information dispute mediation) in notifications to Korean data subjects."
+  interpretations:
+    conservative: "Open LGRC policy choice: issue Korean subject warning notices with statutory redress information and escalate to local Korean counsel within 72 hours of suspecting any personal data compromise or ransomware alteration."
+    balanced: "Follow PIPA statutory timelines and thresholds (verified against the authoritative Korean PIPA text with local counsel) for potential-breach warnings, regulator reporting and CPO-led incident response."
+  interpretations_grounding:
+    conservative: ["kr.pipc-pipa-amendment.2026#potential-breach-notice", "kr.pipc-pipa-amendment.2026#punitive-penalties-10pct"]
+    balanced: ["kr.pipc-pipa-amendment.2026#potential-breach-notice"]
+  escalate_when_applicable: true
+
+grounded_in:
+  - source_id: "kr.pipc-pipa-amendment.2026"
+    anchor_ids: ["potential-breach-notice", "punitive-penalties-10pct"]
+    relation: "interprets"
+
+counsel:
+  organizational:
+    - control_id: "priv.kr.potential-breach-playbook"
+      control: "Include suspected/potential personal data leaks and ransomware alteration or damage as explicit hour-zero incident triage triggers with pre-drafted Korean redress and dispute-mediation notice templates."
+      waivable: false
+      roles: ["security", "dpo", "counsel"]
+      effort: "medium"
+      tiers:
+        startup: "Maintain a Korean breach-notice template containing redress and dispute-mediation language and escalate suspected leaks to counsel immediately."
+        growth: "Integrate suspected-breach and ransomware-alteration flags into SecOps incident intake with CPO involvement."
+        enterprise: "Run quarterly multi-jurisdiction breach drills reconciling Korean potential-breach warnings with EU and global filings, and maintain documented preventive privacy budgets."
+      evidence:
+        - "Incident response playbook covering suspected breaches and Korean redress notice template"
+  legal_contractual:
+    - control_id: "priv.kr.vendor-potential-leak-sla"
+      control: "Require cloud and software processors handling Korean personal data to report suspected or likely breaches and ransomware alteration immediately rather than waiting for forensic confirmation."
+      waivable: true
+      roles: ["counsel"]
+      effort: "low"
+      evidence:
+        - "Executed DPA incident-notification addendum covering suspected breaches and ransomware alteration"
+
+risk_profile:
+  severity: "critical"
+  statutory_penalty_ceiling: "Up to 10% of annual turnover for repeated or severe breaches (amended PIPA, eff. 2026-09-11; per PIPC notice, verify authoritative Korean text)"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding amended South Korea PIPA potential-breach notice, ransomware alteration scope and 10% punitive ceiling, grounded in PIPC's official English notice pending Korean statutory anchor verification."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

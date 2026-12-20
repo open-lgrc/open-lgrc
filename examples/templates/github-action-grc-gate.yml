@@ -1,0 +1,68 @@
+# Example downstream CI workflow: Open LGRC compliance release gate.
+# Copy into your product repository as `.github/workflows/lgrc-gate.yml` and point
+# `--context` (and optional `--overlay` / `--system-id`) at your service's context file.
+#
+# Behavior:
+#   1. Evaluates your context deterministically against a pinned Open LGRC graph.
+#   2. Publishes a human-readable Markdown brief to the GitHub Actions job summary.
+#   3. Fails the check when `escalation_required` is true (or `needs_more_information`
+#      is true in strict mode) so qualified reviewers inspect before release.
+
+name: Open LGRC compliance gate
+
+on:
+  pull_request:
+    paths:
+      - "compliance/lgrc-context.yaml"
+      - "src/**"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  lgrc-gate:
+    name: Evaluate Open LGRC obligations
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install Open LGRC (pin a tagged commit or release in production)
+        run: python -m pip install "git+https://github.com/open-lgrc/open-lgrc.git@main"
+
+      - name: Run deterministic evaluation and write job summary
+        run: |
+          lgrc evaluate \
+            --graph path/to/lgrc-graph.json \
+            --context compliance/lgrc-context.yaml \
+            --format json > lgrc-result.json
+
+          lgrc evaluate \
+            --graph path/to/lgrc-graph.json \
+            --context compliance/lgrc-context.yaml \
+            --format markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enforce fail-closed escalation gate
+        run: |
+          python - <<'PY'
+          import json, sys
+
+          result = json.load(open("lgrc-result.json", encoding="utf-8"))
+          if result.get("escalation_required"):
+              print("::error::Open LGRC requires qualified human escalation:", file=sys.stderr)
+              for reason in result.get("escalation_reasons", []):
+                  print(f"  - {reason}", file=sys.stderr)
+              sys.exit(1)
+          if result.get("needs_more_information"):
+              print("::warning::Open LGRC reported undetermined principles; supply missing metrics or nexus.")
+          print("Open LGRC gate passed (graph_digest=%s)." % result.get("graph_digest"))
+          PY

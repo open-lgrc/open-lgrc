@@ -53,11 +53,12 @@ anchors:
     effective_date: "2025-08-14"
 status: "amended"
 watch_feed:
-  feed_type: "manual"
-  url: "https://main.knesset.gov.il/apps/legislation/main/laws/2000234"
+  feed_type: "api"
+  url: "https://knesset.gov.il/Odata/ParliamentInfo.svc/KNS_IsraelLaw(2000234)?$select=IsraelLawID,Name,LatestPublicationDate,LawValidityDesc&$format=json"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:b6b2af822f14a6aafa7f038e8b37408390a92232b48b7350f3c9ff13d3160f4a"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-18"
