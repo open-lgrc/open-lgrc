@@ -25,7 +25,7 @@ anchors:
     effective_date: "2025-09-01"
   - anchor_id: "art-4"
     ref: "Art. 4"
-    summary: "Covered generative synthesis service providers must add prominent explicit labels to text, audio, image, video and virtual-scene outputs, and ensure downloaded, copied or exported files retain compliant explicit labels."
+    summary: "For generative synthesis services under Deep Synthesis Provisions Art. 17(1) (outputs risking public confusion or misidentification), providers must add prominent explicit labels across text, audio, image, video and virtual scenes, preserved on download or export (subject to Art. 9)."
     effective_date: "2025-09-01"
   - anchor_id: "art-5"
     ref: "Art. 5"

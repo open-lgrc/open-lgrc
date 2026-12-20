@@ -1,0 +1,67 @@
+id: "priv.cn-network-data-baseline"
+schema_version: "0.1"
+domain: "privacy"
+title: "Maintain vulnerability reporting, incident response and 3-year entrustment logs (China)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["CN"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection", "network_data_processing"]
+    none_of: ["strictly_anonymized_dataset"]
+
+rule:
+  deontic: "obligation"
+  summary: "Under Arts. 10-12 of China's Regulations on Network Data Security Management (State Council Decree No. 790, in force 1 January 2025), all network data processors must immediately remediate product or service security defects and report vulnerabilities endangering national security or public interest within 24 hours (Art. 10), maintain and activate incident contingency plans with authority reporting and prompt harm notices (Art. 11), and bind recipients by contract while retaining personal-information sharing and entrusted-processing records for at least 3 years (Art. 12)."
+  non_negotiables:
+    - "Immediately remediate discovered product or service security defects, notify users and report vulnerabilities endangering national security or public interest to competent authorities within 24 hours (Art. 10)."
+    - "Maintain and immediately activate a network data security incident contingency plan, report incidents to competent authorities, and notify affected parties promptly when lawful rights are harmed (Art. 11)."
+    - "Bind personal-information recipients and entrusted processors by contract, supervise compliance, and retain sharing and entrusted-processing records for at least 3 years (Art. 12)."
+  interpretations:
+    conservative: "Open LGRC policy choice: maintain immutable >=3-year logs for all personal-information sharing and subprocessor entrustment events affecting China users, and route any exploited network product defect into a <=24-hour national-security impact triage gate."
+    balanced: "Enforce 3-year tamper-evident sharing and entrustment log retention (Art. 12), contractual recipient supervision, incident contingency plans (Art. 11) and 24-hour escalation workflows for defects endangering national security or public interest (Art. 10)."
+  interpretations_grounding:
+    conservative: ["cn.network-data-security.2024#art-10", "cn.network-data-security.2024#art-12"]
+    balanced: ["cn.network-data-security.2024#art-10", "cn.network-data-security.2024#art-11", "cn.network-data-security.2024#art-12"]
+
+grounded_in:
+  - source_id: "cn.network-data-security.2024"
+    anchor_ids: ["art-2", "art-10", "art-11", "art-12", "art-55", "art-58"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "priv.cn.d790-3yr-entrustment-logs"
+      control: "Retain tamper-evident logs of personal-information sharing and entrusted processing for at least 3 years (Art. 12) and maintain 24-hour escalation and incident-activation workflows for security defects or incidents (Arts. 10-11)."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      evidence:
+        - "3-year sharing/entrustment processing log retention configuration"
+  legal_contractual:
+    - control_id: "priv.cn.d790-entrustment-contract-and-supervision"
+      control: "Bind personal-information recipients and entrusted processors by contract on processing purpose, method, scope and security obligations, and record ongoing compliance supervision (Art. 12)."
+      waivable: false
+      roles: ["counsel", "dpo"]
+      effort: "low"
+      evidence:
+        - "Executed recipient/entrusted-processing agreement and supervision log"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to RMB 1,000,000 plus business suspension or license revocation (and RMB 10,000-100,000 on individuals) for Art. 12 under Art. 55; CSL, DSL and PIPL penalties for Arts. 10-11 under Art. 58"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "Split baseline China State Council Decree No. 790 Arts. 10-12 duties (24h national-security defect reporting, incident plans and 3-year sharing/entrustment logs) from the 10M+ Art. 28 threshold principle, verified against gov.cn."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-21"
+  maintainers: ["@royazr"]

@@ -270,12 +270,13 @@ def test_china_decree_790_10m_threshold_boundary_and_fail_closed(graph):
         "triggers": ["personal_data_collection", "network_data_processing"],
     }
     unknown = evaluate(graph, base, default_as_of=REF_DATE)
+    assert unknown["matched_principles"] == ["priv.cn-network-data-baseline"]
     assert unknown["needs_more_information"] is True
     assert unknown["unknown_threshold_principles"] == [{"principle_id": "priv.cn-large-scale-network-data", "missing_metrics": ["records_count"]}]
 
     below = evaluate(graph, {**base, "metrics": {"records_count": 9_999_999}}, default_as_of=REF_DATE)
-    assert below["matched_principles"] == []
+    assert below["matched_principles"] == ["priv.cn-network-data-baseline"]
     assert below["needs_more_information"] is False
 
     at_threshold = evaluate(graph, {**base, "metrics": {"records_count": 10_000_000}}, default_as_of=REF_DATE)
-    assert at_threshold["matched_principles"] == ["priv.cn-large-scale-network-data"]
+    assert at_threshold["matched_principles"] == ["priv.cn-large-scale-network-data", "priv.cn-network-data-baseline"]

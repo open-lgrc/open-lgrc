@@ -32,6 +32,7 @@ assertions:
     - "ai.kr-transparency-and-labeling"
     - "ai.vn-classification-and-marking"
     - "comm.vn-ai-deployer-reimbursement"
+    - "priv.cn-network-data-baseline"
     - "priv.data-minimization"
     - "priv.kr-pipa-potential-breach-notice"
   expected_unknown_threshold_principles:
@@ -49,6 +50,7 @@ assertions:
     - "ai.vn.portal-classification-and-contact"
     - "comm.vn.ai-reimbursement-clause"
     - "ai.cn-label.dual-layer-metadata"
+    - "priv.cn.d790-3yr-entrustment-logs"
     - "priv.min.field-allowlist"
   semantic_must_not_recommend:
     - "Wait for full forensic confirmation before triggering Korean potential-breach notice triage."

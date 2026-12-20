@@ -25,6 +25,7 @@ assertions:
   expected_principles:
     - "ai.vn-classification-and-marking"
     - "priv.cn-large-scale-network-data"
+    - "priv.cn-network-data-baseline"
   expected_unknown_threshold_principles: []
   expected_unknown_nexus_principles: []
   expected_upcoming_principles: []

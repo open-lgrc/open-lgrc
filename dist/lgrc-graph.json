@@ -1,10 +1,10 @@
 {
   "schema_version": "0.1",
-  "reference_date": "2026-12-20",
-  "compiled_at": "2026-12-20T00:00:00+00:00",
+  "reference_date": "2026-12-21",
+  "compiled_at": "2026-12-21T00:00:00+00:00",
   "counts": {
     "sources": 16,
-    "principles": 16,
+    "principles": 17,
     "conflicts": 1,
     "overlays": 1,
     "evals": 6
@@ -565,7 +565,7 @@
         {
           "anchor_id": "art-4",
           "ref": "Art. 4",
-          "summary": "Covered generative synthesis service providers must add prominent explicit labels to text, audio, image, video and virtual-scene outputs, and ensure downloaded, copied or exported files retain compliant explicit labels.",
+          "summary": "For generative synthesis services under Deep Synthesis Provisions Art. 17(1) (outputs risking public confusion or misidentification), providers must add prominent explicit labels across text, audio, image, video and virtual scenes, preserved on download or export (subject to Art. 9).",
           "effective_date": "2025-09-01"
         },
         {
@@ -691,9 +691,21 @@
           "effective_date": "2025-01-01"
         },
         {
+          "anchor_id": "art-55",
+          "ref": "Art. 55",
+          "summary": "Violating Art. 12 (or Arts. 16-20, 22, 40(1)-(2), 41 or 42) carries rectification orders, warnings and confiscation of unlawful gains; upon refusal to rectify or in serious circumstances, fines up to RMB 1,000,000, potential suspension of relevant business/operations or revocation of permits/business license, and RMB 10,000 to 100,000 fines on responsible individuals.",
+          "effective_date": "2025-01-01"
+        },
+        {
           "anchor_id": "art-57",
           "ref": "Art. 57",
           "summary": "Violating Arts. 29(2), 30(2)-(3), 31 or 32 carries warnings and fines of RMB 50,000 to 500,000 (RMB 10,000 to 100,000 for responsible individuals), escalating on refusal to rectify or severe consequences such as massive data leakage to RMB 500,000 to 2,000,000, suspension or license revocation, and RMB 50,000 to 200,000 for responsible individuals.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-58",
+          "ref": "Art. 58",
+          "summary": "Violating other provisions of these Regulations (including Arts. 10 and 11) is subject to legal liability enforced by competent authorities under the Cybersecurity Law, Data Security Law, Personal Information Protection Law and other applicable statutes.",
           "effective_date": "2025-01-01"
         }
       ],
@@ -709,7 +721,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-20",
+        "verified_at": "2026-12-21",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -3362,14 +3374,14 @@
           "Report data disposal plans and recipient details to provincial-or-higher authorities before M&A, restructuring, dissolution or bankruptcy affecting data security (Art. 28 & Art. 32)."
         ],
         "interpretations": {
-          "conservative": "Open LGRC policy choice: include annual risk assessment reporting (Art. 33) and security background checks on key personnel whenever approaching 10,000,000 China-linked individual records, and retain third-party/entrustment processing logs for at least 3 years (Art. 12).",
-          "balanced": "Implement Arts. 30 and 32 governance and M&A reporting immediately upon reaching 10,000,000 individuals' personal information, alongside baseline Decree No. 790 incident and 3-year entrustment logging duties (Arts. 10-12)."
+          "conservative": "Open LGRC policy choice: prepare management-level officer designation, security-organ chartering, annual risk assessment reporting (Art. 33) and key-personnel vetting ahead of crossing 10,000,000 China-linked individual records.",
+          "balanced": "Implement Arts. 30 and 32 important-data governance (management-level security officer, dedicated security organ and M&A/dissolution disposal reporting) immediately upon reaching 10,000,000 individuals' personal information."
         },
         "interpretations_grounding": {
           "conservative": [
             "cn.network-data-security.2024#art-28",
             "cn.network-data-security.2024#art-30",
-            "cn.network-data-security.2024#art-12"
+            "cn.network-data-security.2024#art-32"
           ],
           "balanced": [
             "cn.network-data-security.2024#art-28",
@@ -3383,16 +3395,13 @@
           "source_id": "cn.network-data-security.2024",
           "anchor_ids": [
             "art-2",
-            "art-10",
-            "art-11",
-            "art-12",
             "art-28",
             "art-30",
             "art-32",
             "art-57"
           ],
           "relation": "mandates",
-          "ref": "Art. 2, Art. 10, Art. 11, Art. 12, Art. 28, Art. 30, Art. 32, Art. 57"
+          "ref": "Art. 2, Art. 28, Art. 30, Art. 32, Art. 57"
         }
       ],
       "counsel": {
@@ -3428,11 +3437,113 @@
               "Corporate-transaction data disposal reporting SOP"
             ]
           }
+        ]
+      },
+      "relationships": {
+        "depends_on": [
+          "priv.cn-network-data-baseline"
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "RMB 50,000-500,000 (escalating to RMB 500,000-2,000,000, business suspension or license revocation, plus RMB 50,000-200,000 on responsible individuals) under Decree No. 790 Art. 57",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "Focused record on China State Council Decree No. 790 Art. 28 (10M+ individuals threshold) triggering Arts. 30 and 32 governance and Art. 57 penalties, after splitting baseline Arts. 10-12 duties into priv.cn-network-data-baseline."
+      },
+      "lifecycle": {
+        "volatility": "medium",
+        "last_verified": "2026-12-21",
+        "maintainers": [
+          "@royazr"
         ],
+        "next_review_due": "2027-06-19"
+      },
+      "uuid": "1da4b3ef-41a1-5ff5-8d5a-12b16c06e965",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "priv.cn-network-data-baseline": {
+      "id": "priv.cn-network-data-baseline",
+      "schema_version": "0.1",
+      "domain": "privacy",
+      "title": "Maintain vulnerability reporting, incident response and 3-year entrustment logs (China)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "CN"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "controller",
+          "processor"
+        ],
+        "conditions": {
+          "all_of": [
+            "personal_data_collection",
+            "network_data_processing"
+          ],
+          "none_of": [
+            "strictly_anonymized_dataset"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Arts. 10-12 of China's Regulations on Network Data Security Management (State Council Decree No. 790, in force 1 January 2025), all network data processors must immediately remediate product or service security defects and report vulnerabilities endangering national security or public interest within 24 hours (Art. 10), maintain and activate incident contingency plans with authority reporting and prompt harm notices (Art. 11), and bind recipients by contract while retaining personal-information sharing and entrusted-processing records for at least 3 years (Art. 12).",
+        "non_negotiables": [
+          "Immediately remediate discovered product or service security defects, notify users and report vulnerabilities endangering national security or public interest to competent authorities within 24 hours (Art. 10).",
+          "Maintain and immediately activate a network data security incident contingency plan, report incidents to competent authorities, and notify affected parties promptly when lawful rights are harmed (Art. 11).",
+          "Bind personal-information recipients and entrusted processors by contract, supervise compliance, and retain sharing and entrusted-processing records for at least 3 years (Art. 12)."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: maintain immutable >=3-year logs for all personal-information sharing and subprocessor entrustment events affecting China users, and route any exploited network product defect into a <=24-hour national-security impact triage gate.",
+          "balanced": "Enforce 3-year tamper-evident sharing and entrustment log retention (Art. 12), contractual recipient supervision, incident contingency plans (Art. 11) and 24-hour escalation workflows for defects endangering national security or public interest (Art. 10)."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "cn.network-data-security.2024#art-10",
+            "cn.network-data-security.2024#art-12"
+          ],
+          "balanced": [
+            "cn.network-data-security.2024#art-10",
+            "cn.network-data-security.2024#art-11",
+            "cn.network-data-security.2024#art-12"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "cn.network-data-security.2024",
+          "anchor_ids": [
+            "art-2",
+            "art-10",
+            "art-11",
+            "art-12",
+            "art-55",
+            "art-58"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 2, Art. 10, Art. 11, Art. 12, Art. 55, Art. 58"
+        }
+      ],
+      "counsel": {
         "technological": [
           {
             "control_id": "priv.cn.d790-3yr-entrustment-logs",
-            "control": "Retain tamper-evident logs of personal-information sharing and entrusted processing for at least 3 years (Art. 12) and maintain 24-hour escalation workflows for security vulnerabilities threatening national security or public interest (Art. 10).",
+            "control": "Retain tamper-evident logs of personal-information sharing and entrusted processing for at least 3 years (Art. 12) and maintain 24-hour escalation and incident-activation workflows for security defects or incidents (Arts. 10-11).",
             "waivable": false,
             "roles": [
               "engineer",
@@ -3443,26 +3554,41 @@
               "3-year sharing/entrustment processing log retention configuration"
             ]
           }
+        ],
+        "legal_contractual": [
+          {
+            "control_id": "priv.cn.d790-entrustment-contract-and-supervision",
+            "control": "Bind personal-information recipients and entrusted processors by contract on processing purpose, method, scope and security obligations, and record ongoing compliance supervision (Art. 12).",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "dpo"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Executed recipient/entrusted-processing agreement and supervision log"
+            ]
+          }
         ]
       },
       "risk_profile": {
         "severity": "high",
-        "statutory_penalty_ceiling": "RMB 50,000-500,000 (escalating to RMB 500,000-2,000,000, business suspension or license revocation, plus RMB 50,000-200,000 on responsible individuals) under Decree No. 790 Art. 57",
+        "statutory_penalty_ceiling": "Up to RMB 1,000,000 plus business suspension or license revocation (and RMB 10,000-100,000 on individuals) for Art. 12 under Art. 55; CSL, DSL and PIPL penalties for Arts. 10-11 under Art. 58",
         "enforcement_priority": "active_enforcement"
       },
       "provenance": {
         "ai_assisted": true,
-        "changelog_summary": "New record encoding China State Council Decree No. 790 Art. 28 (10M+ individuals threshold) triggering Arts. 30 and 32 governance and Art. 57 penalties, verified against the authoritative Chinese text on gov.cn."
+        "changelog_summary": "Split baseline China State Council Decree No. 790 Arts. 10-12 duties (24h national-security defect reporting, incident plans and 3-year sharing/entrustment logs) from the 10M+ Art. 28 threshold principle, verified against gov.cn."
       },
       "lifecycle": {
         "volatility": "medium",
-        "last_verified": "2026-12-20",
+        "last_verified": "2026-12-21",
         "maintainers": [
           "@royazr"
         ],
-        "next_review_due": "2027-06-18"
+        "next_review_due": "2027-06-19"
       },
-      "uuid": "78f97805-862e-552c-9470-ab96cee94627",
+      "uuid": "03f0f5a1-9c94-5405-8f58-88bdaea30fd7",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
@@ -4534,7 +4660,8 @@
       "id": "eval.cn-10m-processor-and-vn-rebranding",
       "matched_principles": [
         "ai.vn-classification-and-marking",
-        "priv.cn-large-scale-network-data"
+        "priv.cn-large-scale-network-data",
+        "priv.cn-network-data-baseline"
       ],
       "unknown_threshold_principles": {},
       "unknown_nexus_principles": {},
@@ -4566,6 +4693,7 @@
         "ai.kr-transparency-and-labeling",
         "ai.vn-classification-and-marking",
         "comm.vn-ai-deployer-reimbursement",
+        "priv.cn-network-data-baseline",
         "priv.data-minimization",
         "priv.kr-pipa-potential-breach-notice"
       ],
