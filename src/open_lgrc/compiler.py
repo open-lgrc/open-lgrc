@@ -31,7 +31,7 @@ from .identity import canonicalize_conflict, canonicalize_principle, compute_uui
 from .io import list_content_files, load_json, safe_load_document
 from .jurisdictions import EMPTY_HIERARCHY, expand_jurisdictions, jurisdiction_covered_by_source, normalize_alias
 from .placeholders import reject_placeholders
-from .security import check_no_symlinks, load_opa_capabilities, scan_opa_rule, scan_semgrep_rule
+from .security import check_no_symlinks, load_opa_capabilities, scan_content_safety, scan_opa_rule, scan_semgrep_rule
 
 SCHEMA_FILES = (
     "taxonomy.schema.json",
@@ -168,6 +168,7 @@ def _load_taxonomies(
     triggers_doc = safe_load_document(tax_dir / "triggers.yaml", "taxonomy/triggers.yaml", errors)
     valid_triggers: set[str] = set()
     if validate_schema(v_tax, triggers_doc, "taxonomy/triggers.yaml", errors):
+        scan_content_safety(triggers_doc, "taxonomy/triggers.yaml", errors)
         for trigger in triggers_doc["triggers"]:
             if trigger["id"] in valid_triggers:
                 errors.append(f"[taxonomy/triggers.yaml] Duplicate trigger id: {trigger['id']}")
@@ -176,10 +177,13 @@ def _load_taxonomies(
     hierarchy = safe_load_document(tax_dir / "jurisdictions.yaml", "taxonomy/jurisdictions.yaml", errors)
     if not validate_schema(v_tax, hierarchy, "taxonomy/jurisdictions.yaml", errors):
         hierarchy = dict(EMPTY_HIERARCHY)
+    else:
+        scan_content_safety(hierarchy, "taxonomy/jurisdictions.yaml", errors)
 
     metrics_doc = safe_load_document(tax_dir / "metrics.yaml", "taxonomy/metrics.yaml", errors)
     valid_metrics: dict[str, dict[str, Any]] = {}
     if validate_schema(v_tax, metrics_doc, "taxonomy/metrics.yaml", errors):
+        scan_content_safety(metrics_doc, "taxonomy/metrics.yaml", errors)
         for metric in metrics_doc["metrics"]:
             if metric["id"] in valid_metrics:
                 errors.append(f"[taxonomy/metrics.yaml] Duplicate metric id: {metric['id']}")
@@ -206,6 +210,7 @@ def _compile_sources(
         if not validate_schema(v_src, doc, label, errors):
             continue
         reject_placeholders(doc, label, errors)
+        scan_content_safety(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
         sid = doc["id"]
         if sid in sources:
@@ -290,6 +295,7 @@ def _compile_principles(
         if not validate_schema(v_pri, doc, label, errors):
             continue
         reject_placeholders(doc, label, errors)
+        scan_content_safety(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
         pid = doc["id"]
         if pid in principles:
@@ -442,6 +448,7 @@ def _compile_conflicts(
         if not validate_schema(v_cnf, doc, label, errors):
             continue
         reject_placeholders(doc, label, errors)
+        scan_content_safety(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
         cid = doc["id"]
         if cid in conflicts:
@@ -530,6 +537,7 @@ def _compile_overlays(
         if not validate_schema(v_ovl, doc, label, errors):
             continue
         reject_placeholders(doc, label, errors)
+        scan_content_safety(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
 
         overlay_codes = list(doc["active_jurisdictions"])

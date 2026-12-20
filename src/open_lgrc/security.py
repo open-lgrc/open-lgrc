@@ -15,9 +15,85 @@ from .constants import (
     ALLOWED_SEMGREP_RULE_KEYS,
     BANNED_REGO_PATTERNS,
     FORBIDDEN_SEMGREP_KEYS,
+    PROMPT_INJECTION_PATTERNS,
     REDOS_NESTED_QUANTIFIER_RE,
 )
 from .io import load_json, safe_load_document
+
+# Bidirectional overrides/marks (Trojan Source, CVE-2021-42574), invisible token splitters,
+# and deprecated Unicode Tag characters used to hide prompt payloads.
+# Zero-width joiners (U+200C/U+200D) are intentionally allowed for legitimate multilingual scripts.
+_FORBIDDEN_CODEPOINTS = frozenset(
+    {
+        0x061C,  # ARABIC LETTER MARK
+        0x200B,  # ZERO WIDTH SPACE
+        0x200E,  # LEFT-TO-RIGHT MARK
+        0x200F,  # RIGHT-TO-LEFT MARK
+        0x2060,  # WORD JOINER
+        0xFEFF,  # ZERO WIDTH NO-BREAK SPACE / BOM
+    }
+    | set(range(0x202A, 0x202F))  # LRE, RLE, PDF, LRO, RLO
+    | set(range(0x2066, 0x206A))  # LRI, RLI, FSI, PDI
+)
+
+
+def _is_forbidden_control_char(char: str) -> bool:
+    code = ord(char)
+    if code in _FORBIDDEN_CODEPOINTS:
+        return True
+    if 0xE0000 <= code <= 0xE007F:
+        return True
+    if code < 0x20 and char not in ("\n", "\r", "\t"):
+        return True
+    return 0x7F <= code <= 0x9F
+
+
+def _describe_forbidden_char(char: str) -> str:
+    code = ord(char)
+    if code in range(0x202A, 0x202F) or code in range(0x2066, 0x206A) or code in (0x061C, 0x200E, 0x200F):
+        kind = "hidden bidirectional control"
+    elif 0xE0000 <= code <= 0xE007F:
+        kind = "invisible Unicode tag character"
+    elif code in (0x200B, 0x2060, 0xFEFF):
+        kind = "invisible format character"
+    else:
+        kind = "non-printable control character"
+    return f"{kind} U+{code:04X}"
+
+
+def _scan_text_safety(text: str, label: str, location: str, errors: list[str]) -> None:
+    seen_codes: set[int] = set()
+    for char in text:
+        if _is_forbidden_control_char(char):
+            code = ord(char)
+            if code not in seen_codes:
+                seen_codes.add(code)
+                errors.append(f"[{label}] Content-safety violation at {location}: {_describe_forbidden_char(char)} is forbidden in Open LGRC records")
+    for pattern, reason in PROMPT_INJECTION_PATTERNS:
+        match = pattern.search(text)
+        if match:
+            snippet = match.group(0).strip().replace("\n", " ")
+            errors.append(f"[{label}] Content-safety violation at {location}: possible {reason} ({snippet!r})")
+
+
+def scan_content_safety(doc: Any, label: str, errors: list[str]) -> None:
+    """Walk a parsed YAML/JSON document and reject hidden control chars or prompt-injection payloads."""
+
+    def walk(node: Any, path: str) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                key_str = str(key)
+                next_path = f"{path}.{key_str}" if path else key_str
+                if isinstance(key, str):
+                    _scan_text_safety(key, label, next_path, errors)
+                walk(value, next_path)
+        elif isinstance(node, list):
+            for idx, item in enumerate(node):
+                walk(item, f"{path}[{idx}]" if path else f"[{idx}]")
+        elif isinstance(node, str):
+            _scan_text_safety(node, label, path or "<root>", errors)
+
+    walk(doc, "")
 
 
 def check_no_symlinks(base_root: Path, errors: list[str], directories: tuple[str, ...]) -> None:
@@ -64,6 +140,7 @@ def scan_semgrep_rule(rule_path: Path, label: str, errors: list[str]) -> None:
     if not isinstance(doc, dict) or not isinstance(doc.get("rules"), list) or not doc["rules"]:
         errors.append(f"[{label}] Semgrep file must declare a non-empty top-level 'rules' list")
         return
+    scan_content_safety(doc, label, errors)
 
     def walk(node: Any, ctx: str) -> None:
         if isinstance(node, dict):
@@ -100,6 +177,7 @@ def scan_semgrep_rule(rule_path: Path, label: str, errors: list[str]) -> None:
 def scan_opa_rule(rule_path: Path, label: str, allowed_builtins: set[str], errors: list[str]) -> None:
     """Static scan of a Rego file: package header, banned builtins, allowlisted dotted builtins."""
     text = rule_path.read_text(encoding="utf-8")
+    _scan_text_safety(text, label, "<file>", errors)
     if not re.search(r"^\s*package\s+[a-zA-Z0-9_.]+\s*$", text, flags=re.MULTILINE):
         errors.append(f"[{label}] OPA Rego rule must declare a valid 'package <name>' header")
     for pattern, message in BANNED_REGO_PATTERNS:

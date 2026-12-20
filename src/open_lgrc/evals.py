@@ -19,6 +19,7 @@ from .constants import SCHEMA_VERSION, Layout
 from .engine import ContextError, Graph, evaluate
 from .io import list_content_files, safe_load_document
 from .placeholders import reject_placeholders
+from .security import scan_content_safety
 
 
 def _validate(validator: Draft202012Validator, doc: Any, label: str, errors: list[str]) -> bool:
@@ -120,6 +121,7 @@ def run_evals(
         if not _validate(validator, doc, label, errors):
             continue
         reject_placeholders(doc, label, errors)
+        scan_content_safety(doc, label, errors)
         doc.setdefault("schema_version", SCHEMA_VERSION)
         eval_id = doc["id"]
         if path.stem != eval_id:
