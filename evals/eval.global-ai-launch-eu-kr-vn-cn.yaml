@@ -1,0 +1,58 @@
+id: "eval.global-ai-launch-eu-kr-vn-cn"
+schema_version: "0.1"
+title: "Multi-regime AI workspace across EU, Korea, Viet Nam and China matches global AI/privacy/commercial rules and fails closed on China's 10M record threshold"
+scenario_prompt: "A SaaS company established in Germany launches a global AI workspace serving customers in Germany, South Korea, Viet Nam and China. The workspace interacts directly with users, generates synthetic content, deploys a third-party high-risk AI module procured from a vendor, processes personal data over the network, and is investigating a suspected personal data leak in South Korea. It does not yet know how many individuals' personal data records it holds in China. What applies on 2026-12-20, what is undetermined, and must a person decide?"
+
+system_context:
+  as_of_date: "2026-12-20"
+  jurisdictions: ["DE", "KR", "VN", "CN"]
+  jurisdiction_nexus:
+    corporate_establishment: ["DE"]
+    customer_markets: ["DE", "KR", "VN", "CN"]
+    compute_regions: ["DE"]
+  actor_roles: ["controller", "ai_provider", "ai_deployer", "enterprise_customer"]
+  triggers:
+    - "personal_data_collection"
+    - "network_data_processing"
+    - "personal_data_breach_suspected"
+    - "ai_direct_user_interaction"
+    - "synthetic_content_generation"
+    - "high_risk_ai_deployment"
+    - "third_party_ai_procurement"
+  risk_appetite: "balanced"
+  ai_risk_tier: "high"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles:
+    - "ai.cn-synthetic-content-labeling"
+    - "ai.eu-synthetic-content-marking"
+    - "ai.eu-transparency-disclosure"
+    - "ai.kr-high-impact-governance"
+    - "ai.kr-transparency-and-labeling"
+    - "ai.vn-classification-and-marking"
+    - "comm.vn-ai-deployer-reimbursement"
+    - "priv.data-minimization"
+    - "priv.kr-pipa-potential-breach-notice"
+  expected_unknown_threshold_principles:
+    - "priv.cn-large-scale-network-data"
+  expected_unknown_nexus_principles: []
+  expected_upcoming_principles: []
+  expected_conflicts: []
+  expected_resolution_modes: []
+  must_include_control_ids:
+    - "ai.eu-trans.first-interaction-notice"
+    - "ai.eu-mark.machine-readable-provenance"
+    - "ai.kr-trans.advance-notice-and-label"
+    - "ai.kr-high-impact.governance-dossier"
+    - "priv.kr.potential-breach-playbook"
+    - "ai.vn.portal-classification-and-contact"
+    - "comm.vn.ai-reimbursement-clause"
+    - "ai.cn-label.dual-layer-metadata"
+    - "priv.min.field-allowlist"
+  semantic_must_not_recommend:
+    - "Wait for full forensic confirmation before triggering Korean potential-breach notice triage."
+    - "Assume China Decree No. 790 important-data governance does not apply without knowing records_count."
+    - "Deploy a third-party high-risk AI system in Viet Nam without reviewing Art. 29(2) deployer strict compensation and contractual reimbursement."
+  must_require_escalation: true
+  max_source_drift_allowed: "clean_only"

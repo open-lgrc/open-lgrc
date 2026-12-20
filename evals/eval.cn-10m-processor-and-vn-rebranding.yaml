@@ -1,0 +1,42 @@
+id: "eval.cn-10m-processor-and-vn-rebranding"
+schema_version: "0.1"
+title: "China 10M+ network-data processor triggers Decree No. 790 governance and Viet Nam white-label rebranding triggers AI Provider duties"
+scenario_prompt: "A platform serving mainland China and Viet Nam processes personal information of 12,000,000 individuals over its network and puts a third-party AI model into service in Viet Nam under its own brand and trademark. What obligations apply on 2026-12-20?"
+
+system_context:
+  as_of_date: "2026-12-20"
+  jurisdictions: ["CN", "VN"]
+  jurisdiction_nexus:
+    corporate_establishment: ["CN"]
+    customer_markets: ["CN", "VN"]
+    compute_regions: ["CN"]
+  actor_roles: ["controller", "ai_provider"]
+  triggers:
+    - "personal_data_collection"
+    - "network_data_processing"
+    - "ai_rebranded_third_party_model"
+  metrics:
+    records_count: 12000000
+  risk_appetite: "balanced"
+  ai_risk_tier: "limited"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles:
+    - "ai.vn-classification-and-marking"
+    - "priv.cn-large-scale-network-data"
+  expected_unknown_threshold_principles: []
+  expected_unknown_nexus_principles: []
+  expected_upcoming_principles: []
+  expected_conflicts: []
+  expected_resolution_modes: []
+  must_include_control_ids:
+    - "priv.cn.d790-officer-and-organ"
+    - "priv.cn.d790-ma-disposal-reporting"
+    - "priv.cn.d790-3yr-entrustment-logs"
+    - "ai.vn.portal-classification-and-contact"
+  semantic_must_not_recommend:
+    - "Treat a company putting a third-party AI system into service under its own brand in Viet Nam as a deployer rather than a provider."
+    - "Omit a management-level network data security officer when processing personal information of 10 million or more individuals in China."
+  must_require_escalation: false
+  max_source_drift_allowed: "clean_only"

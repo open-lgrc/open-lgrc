@@ -1,0 +1,70 @@
+id: "ai.eu-synthetic-content-marking"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Mark AI-generated synthetic audio, image, video or text in a machine-readable format (EU)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["EU"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "gpai_provider"]
+  conditions:
+    all_of: ["synthetic_content_generation"]
+    none_of: ["assistive_standard_editing_only"]
+
+rule:
+  deontic: "obligation"
+  summary: "Since 2 August 2026 (with pre-2 August 2026 systems required to comply by 2 December 2026 under Art. 111(4)), providers of AI systems, including GPAI systems, generating synthetic audio, image, video or text must mark outputs in a machine-readable format detectable as artificially generated or manipulated, using effective, interoperable, robust and reliable technical solutions as far as technically feasible (Art. 50(2)). Does not apply to assistive standard-editing functions that do not substantially alter deployer inputs or semantics, or authorised criminal-offence uses."
+  non_negotiables:
+    - "Embed machine-readable provenance or marking metadata on generated synthetic audio, image, video and text outputs where technically feasible (Art. 50(2))."
+    - "Preserve machine-readable marking across default download, export and API response pipelines."
+  interpretations:
+    conservative: "Open LGRC policy choice: embed C2PA or equivalent cryptographic file-metadata provenance and watermarking by default on every generative pipeline, including borderline editing workflows."
+    balanced: "Apply interoperable machine-readable marking (such as C2PA metadata and state-of-the-art watermarking) to substantive synthetic outputs while documenting any Art. 50(2) assistive-editing exclusions and feasibility limits."
+  interpretations_grounding:
+    conservative: ["eu.ai-act.2024#art-50-2", "eu.ai-act.2024#art-111-4"]
+    balanced: ["eu.ai-act.2024#art-50-2", "eu.ai-act.2024#art-111-4"]
+
+grounded_in:
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-50-2", "art-50-5", "art-99-4", "art-111-4"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.eu-mark.machine-readable-provenance"
+      control: "Embed interoperable, machine-readable provenance metadata or watermarks (such as C2PA manifests) in synthetic audio, image, video and text generation pipelines and verify retention on export (Art. 50(2))."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      tiers:
+        startup: "Attach C2PA or signed provenance metadata on generated media exports and machine-readable AI-origin headers on generated text APIs."
+        growth: "Enforce automated CI tests confirming provenance metadata survives transcoding, resizing and download endpoints."
+        enterprise: "Deploy cryptographic provenance signing with key rotation, multi-modal watermark verification and code-of-practice conformance testing."
+      evidence:
+        - "Automated provenance-marking test results across generated file formats"
+  organizational:
+    - control_id: "ai.eu-mark.feasibility-record"
+      control: "Document technical feasibility constraints, chosen marking standards and any Art. 50(2) assistive-editing carve-out determinations for each generative feature."
+      waivable: false
+      roles: ["pm", "counsel"]
+      effort: "low"
+      evidence:
+        - "Generative marking architecture and Art. 50(2) scope assessment"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to EUR 15M or 3% of worldwide annual turnover, whichever is higher; for SMEs and SMCs, whichever is lower (EU AI Act Art. 99(4)(g), (6), (6a))"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding EU AI Act Art. 50(2) machine-readable synthetic-content marking and the Art. 111(4) 2026-12-02 legacy deadline, verified against 02024R1689-20260727."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

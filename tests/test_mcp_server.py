@@ -737,14 +737,25 @@ def test_list_principles_filters_like_the_engine(tools, baseline):
     def ids(**filters):
         return [row["id"] for row in tools.list_principles(**filters)["principles"]]
 
-    assert ids(domain="privacy") == ["priv.data-minimization", "priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
+    expected_privacy = sorted(pid for pid, p in baseline["principles"].items() if p["domain"] == "privacy")
+    assert ids(domain="privacy") == expected_privacy
+    assert {"priv.data-minimization", "priv.il-dpo-appointment", "priv.cn-large-scale-network-data", "priv.kr-pipa-potential-breach-notice"} <= set(
+        expected_privacy
+    )
     # EU- and EEA-scoped principles cover DE; Norway gets only the EEA ones, because the AI Act is EU law only.
-    assert ids(jurisdiction="DE") == ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"]
+    assert ids(jurisdiction="DE") == [
+        "ai.eu-synthetic-content-marking",
+        "ai.eu-transparency-disclosure",
+        "ai.high-risk-bias-examination",
+        "ai.special-category-bias-detection",
+        "priv.data-minimization",
+    ]
     assert ids(jurisdiction="NO") == ["priv.data-minimization"]
     assert ids(jurisdiction="US-CA") == ["ets.sanctions-50pct-screening"]  # US-scoped principles cover US-CA
     assert ids(jurisdiction="DE-BY") == ids(jurisdiction="DE")  # every subdivision rolls up to its country and its blocs
     assert ids(jurisdiction="GB-SCT") == ["priv.data-minimization"]
     assert ids(domain="privacy", jurisdiction="IL") == ["priv.il-dpo-appointment", "priv.il-high-security-level", "priv.il-purpose-limitation"]
+    assert ids(domain="commercial", jurisdiction="VN") == ["comm.vn-ai-deployer-reimbursement"]
     assert ids(jurisdiction="GLOBAL") == []
     for code in ("DE", "DE-BY", "US-CA", "GB-SCT", "EU"):  # the filter is the engine's own test
         expected = [
@@ -763,7 +774,13 @@ def test_list_principles_reads_aliases_and_flags_uncovered_codes(tools):
     assert listing("GB") == (["priv.data-minimization"], [])
     assert listing("UK") == (["priv.data-minimization"], ["jurisdiction: 'UK' was read as 'GB' (ISO 3166-1)"])
     assert listing("EL") == (
-        ["ai.high-risk-bias-examination", "ai.special-category-bias-detection", "priv.data-minimization"],
+        [
+            "ai.eu-synthetic-content-marking",
+            "ai.eu-transparency-disclosure",
+            "ai.high-risk-bias-examination",
+            "ai.special-category-bias-detection",
+            "priv.data-minimization",
+        ],
         ["jurisdiction: 'EL' was read as 'GR' (ISO 3166-1)"],
     )
     assert listing("JP") == ([], ["No principle in this graph is scoped to JP; an empty result for JP does not mean there are no obligations there"])
@@ -1107,13 +1124,14 @@ def test_server_registers_six_read_only_tools_and_the_about_resource(server, too
     assert json.loads(about.content) == tools.about()
 
 
-def test_server_returns_answers_as_structured_content(server):
+def test_server_returns_answers_as_structured_content(server, baseline):
     async def scenario():
         return await server.call_tool("lgrc_list_principles", {"domain": "privacy"})
 
     result = run_async(scenario)
     assert result.is_error is False
-    assert result.structured_content["count"] == 4
+    expected_count = sum(1 for p in baseline["principles"].values() if p["domain"] == "privacy")
+    assert result.structured_content["count"] == expected_count
     assert json.loads(result.content[0].text) == result.structured_content
 
 

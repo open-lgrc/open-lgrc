@@ -1,0 +1,81 @@
+id: "priv.cn-large-scale-network-data"
+schema_version: "0.1"
+domain: "privacy"
+title: "Apply important-data security governance when processing personal information of 10 million or more individuals (China)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["CN"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["controller", "processor"]
+  conditions:
+    all_of: ["personal_data_collection", "network_data_processing"]
+    none_of: ["strictly_anonymized_dataset"]
+  thresholds:
+    - metric: "records_count"
+      op: "gte"
+      value: 10000000
+
+rule:
+  deontic: "obligation"
+  summary: "Under Art. 28 of China's Regulations on Network Data Security Management (State Council Decree No. 790, in force 1 January 2025), network data processors processing the personal information of 10,000,000 or more individuals must comply with Arts. 30 and 32 governing important-data processors: appointing a management-level network data security officer with direct regulatory reporting authority and a dedicated security organ for policies, monitoring, assessments and drills (Art. 30), and reporting disposal plans to provincial-or-higher authorities on M&A, dissolution or bankruptcy (Art. 32)."
+  non_negotiables:
+    - "Designate a management-level network data security officer with direct authority to report to regulators and establish a dedicated network data security management organ (Art. 28 & Art. 30)."
+    - "Report data disposal plans and recipient details to provincial-or-higher authorities before M&A, restructuring, dissolution or bankruptcy affecting data security (Art. 28 & Art. 32)."
+  interpretations:
+    conservative: "Open LGRC policy choice: include annual risk assessment reporting (Art. 33) and security background checks on key personnel whenever approaching 10,000,000 China-linked individual records, and retain third-party/entrustment processing logs for at least 3 years (Art. 12)."
+    balanced: "Implement Arts. 30 and 32 governance and M&A reporting immediately upon reaching 10,000,000 individuals' personal information, alongside baseline Decree No. 790 incident and 3-year entrustment logging duties (Arts. 10-12)."
+  interpretations_grounding:
+    conservative: ["cn.network-data-security.2024#art-28", "cn.network-data-security.2024#art-30", "cn.network-data-security.2024#art-12"]
+    balanced: ["cn.network-data-security.2024#art-28", "cn.network-data-security.2024#art-30", "cn.network-data-security.2024#art-32"]
+
+grounded_in:
+  - source_id: "cn.network-data-security.2024"
+    anchor_ids: ["art-2", "art-10", "art-11", "art-12", "art-28", "art-30", "art-32", "art-57"]
+    relation: "mandates"
+
+counsel:
+  organizational:
+    - control_id: "priv.cn.d790-officer-and-organ"
+      control: "Appoint a management-level network data security officer with direct regulatory reporting authority and establish a dedicated security management organ running policies, risk monitoring, risk assessments, emergency drills and complaint handling (Arts. 28, 30)."
+      waivable: false
+      roles: ["dpo", "security", "counsel"]
+      effort: "high"
+      tiers:
+        startup: "Appoint an executive network data security lead and charter a cross-functional security committee with formal incident-drill records."
+        growth: "Establish a dedicated network data security management unit with documented annual risk assessments, drills and complaint-intake tracking."
+        enterprise: "Operate an audited China network data security governance office with management-level reporting, key-personnel vetting and M&A disposal procedures."
+      evidence:
+        - "Management-level network data security officer appointment and security organ charter"
+    - control_id: "priv.cn.d790-ma-disposal-reporting"
+      control: "Embed a regulatory notification gate requiring provincial-or-higher authority reporting of data disposal plans and recipients on any merger, division, dissolution or bankruptcy affecting data security (Arts. 28, 32)."
+      waivable: false
+      roles: ["counsel"]
+      effort: "low"
+      evidence:
+        - "Corporate-transaction data disposal reporting SOP"
+  technological:
+    - control_id: "priv.cn.d790-3yr-entrustment-logs"
+      control: "Retain tamper-evident logs of personal-information sharing and entrusted processing for at least 3 years (Art. 12) and maintain 24-hour escalation workflows for security vulnerabilities threatening national security or public interest (Art. 10)."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "medium"
+      evidence:
+        - "3-year sharing/entrustment processing log retention configuration"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "RMB 50,000-500,000 (escalating to RMB 500,000-2,000,000, business suspension or license revocation, plus RMB 50,000-200,000 on responsible individuals) under Decree No. 790 Art. 57"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding China State Council Decree No. 790 Art. 28 (10M+ individuals threshold) triggering Arts. 30 and 32 governance and Art. 57 penalties, verified against the authoritative Chinese text on gov.cn."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

@@ -3,11 +3,11 @@
   "reference_date": "2026-12-20",
   "compiled_at": "2026-12-20T00:00:00+00:00",
   "counts": {
-    "sources": 10,
-    "principles": 7,
+    "sources": 16,
+    "principles": 16,
     "conflicts": 1,
     "overlays": 1,
-    "evals": 3
+    "evals": 6
   },
   "taxonomy": {
     "actor_roles": [
@@ -250,6 +250,131 @@
         "positive_examples": [
           "Running a modified AGPLv3 service that customers use over the internet"
         ]
+      },
+      {
+        "id": "ai_direct_user_interaction",
+        "domain": "ai-governance",
+        "description": "Operating or providing an AI system intended to interact directly with natural persons, such as a conversational assistant or customer-support agent.",
+        "synonyms": [
+          "ai_chatbot",
+          "conversational_ai",
+          "human_facing_ai"
+        ],
+        "positive_examples": [
+          "Deploying a customer-support chatbot that responds directly to end users"
+        ]
+      },
+      {
+        "id": "synthetic_content_generation",
+        "domain": "ai-governance",
+        "description": "Generating or substantially manipulating synthetic text, image, audio, video or virtual-scene content with an AI system.",
+        "synonyms": [
+          "generative_ai_output",
+          "ai_media_generation",
+          "synthetic_media"
+        ],
+        "positive_examples": [
+          "Generating marketing images, voiceovers or text summaries with a foundation model"
+        ]
+      },
+      {
+        "id": "assistive_standard_editing_only",
+        "domain": "ai-governance",
+        "description": "AI functionality limited to an assistive standard-editing role that does not substantially alter input data provided by the deployer or its semantics (EU AI Act Art. 50(2) carve-out).",
+        "synonyms": [
+          "spellcheck_only",
+          "non_substantive_ai_edit"
+        ],
+        "positive_examples": [
+          "Grammar and formatting suggestions that preserve user-authored meaning"
+        ]
+      },
+      {
+        "id": "emotion_or_biometric_categorisation",
+        "domain": "ai-governance",
+        "description": "Operating an emotion recognition system or a biometric categorisation system that exposes natural persons to its operation (EU AI Act Art. 50(3)).",
+        "synonyms": [
+          "emotion_recognition",
+          "biometric_categorization"
+        ]
+      },
+      {
+        "id": "deepfake_or_public_interest_ai_content",
+        "domain": "ai-governance",
+        "description": "Publishing or deploying AI-generated or manipulated image, audio or video constituting a deepfake or realistic simulation of real persons or events, or AI-generated text published to inform the public on matters of public interest.",
+        "synonyms": [
+          "deepfake_disclosure",
+          "ai_news_generation",
+          "synthetic_likeness"
+        ]
+      },
+      {
+        "id": "ai_content_distribution_platform",
+        "domain": "ai-governance",
+        "description": "Operating a network information-content dissemination platform that hosts, publishes or distributes user or AI-generated content.",
+        "synonyms": [
+          "ugc_platform",
+          "content_distribution_service"
+        ]
+      },
+      {
+        "id": "ai_rebranded_third_party_model",
+        "domain": "ai-governance",
+        "description": "Circulating or putting a third-party AI system into use under the organization's own name, brand or trademark.",
+        "synonyms": [
+          "white_label_ai",
+          "rebranded_ai_provider"
+        ],
+        "positive_examples": [
+          "Wrapping a third-party LLM API inside a proprietary branded product without preserving upstream identity"
+        ]
+      },
+      {
+        "id": "medium_risk_ai_deployment",
+        "domain": "ai-governance",
+        "description": "Putting into service or operating an AI system classified as medium risk (for example under Vietnam Law on AI No. 134/2025/QH15 Art. 10 and Art. 15).",
+        "synonyms": [
+          "vn_medium_risk_ai"
+        ]
+      },
+      {
+        "id": "third_party_ai_procurement",
+        "domain": "commercial",
+        "description": "Procuring, licensing or contracting for a third-party AI system or model for commercial deployment.",
+        "synonyms": [
+          "ai_vendor_contracting",
+          "ai_supplier_agreement"
+        ],
+        "positive_examples": [
+          "Signing a master agreement to deploy a vendor's high-risk screening AI model"
+        ]
+      },
+      {
+        "id": "network_data_processing",
+        "domain": "privacy",
+        "description": "Collecting, storing, using, processing, transmitting, providing or publicly disclosing electronic data over a network.",
+        "synonyms": [
+          "online_data_processing",
+          "electronic_data_handling"
+        ]
+      },
+      {
+        "id": "personal_data_breach_suspected",
+        "domain": "privacy",
+        "description": "Becoming aware of a potential or likely personal data breach, including suspected leakage, forgery, alteration or ransomware damage before forensic confirmation.",
+        "synonyms": [
+          "suspected_data_leak",
+          "likely_personal_data_breach"
+        ]
+      },
+      {
+        "id": "personal_data_breach_confirmed",
+        "domain": "privacy",
+        "description": "Confirmed unauthorized access, leakage, loss, theft, forgery, alteration or damage affecting personal data.",
+        "synonyms": [
+          "confirmed_data_breach",
+          "pii_breach"
+        ]
       }
     ],
     "jurisdictions": {
@@ -361,7 +486,7 @@
         "domain": "privacy",
         "unit": "count",
         "minimum": 0,
-        "description": "Distinct people whose personal data a database or activity holds. Israel: high security level at 100,000 or more, data brokers above 10,000. The CCPA instead counts consumers or households whose data is bought, sold or shared."
+        "description": "Distinct people whose personal data a database or activity holds (Israel high level >=100,000, brokers >10,000; China Decree 790 Art. 28 >=10,000,000). CCPA instead counts consumers/households whose data is bought, sold or shared."
       },
       {
         "id": "authorized_users_count",
@@ -401,6 +526,194 @@
     ]
   },
   "sources": {
+    "cn.ai-content-labeling.2025": {
+      "id": "cn.ai-content-labeling.2025",
+      "schema_version": "0.1",
+      "type": "regulation",
+      "authority_level": "binding",
+      "issuer": "Cyberspace Administration of China (CAC), MIIT, MPS and NRTA",
+      "jurisdiction": "CN",
+      "title": "Measures for Labeling AI-Generated Synthetic Content (Guoxinban Tongzi [2025] No. 2)",
+      "canonical_url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "zh",
+          "is_authoritative": true,
+          "url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+          "note": "Authoritative Chinese text published by the Cyberspace Administration of China on 14 March 2025."
+        }
+      ],
+      "effective_from": "2025-09-01",
+      "phased_dates": [
+        {
+          "date": "2025-03-14",
+          "milestone": "Jointly issued by CAC, MIIT, MPS and NRTA (Guoxinban Tongzi [2025] No. 2)"
+        },
+        {
+          "date": "2025-09-01",
+          "milestone": "Enters into force (Art. 14), alongside mandatory standard GB 45438-2025"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "art-3",
+          "ref": "Art. 3",
+          "summary": "Defines AI-generated synthetic content (text, images, audio, video, virtual scenes) and splits required labels into explicit labels (perceptible text, voice or graphic cues in content or UI) and implicit labels (technical metadata embedded in file data not readily perceptible to users).",
+          "effective_date": "2025-09-01"
+        },
+        {
+          "anchor_id": "art-4",
+          "ref": "Art. 4",
+          "summary": "Covered generative synthesis service providers must add prominent explicit labels to text, audio, image, video and virtual-scene outputs, and ensure downloaded, copied or exported files retain compliant explicit labels.",
+          "effective_date": "2025-09-01"
+        },
+        {
+          "anchor_id": "art-5",
+          "ref": "Art. 5",
+          "summary": "Service providers must embed implicit labels in generated content file metadata recording content attribute information, service provider name or code, and content identifier, and are encouraged to add digital watermarks.",
+          "effective_date": "2025-09-01"
+        },
+        {
+          "anchor_id": "art-6",
+          "ref": "Art. 6",
+          "summary": "Online content distribution platforms must verify implicit file-metadata labels, display clear public reminders for labeled, user-declared or detected synthetic content, provide user declaration controls, and embed propagation metadata (platform name/code and content ID).",
+          "effective_date": "2025-09-01"
+        },
+        {
+          "anchor_id": "art-9",
+          "ref": "Art. 9",
+          "summary": "When a user requests synthetic content without explicit labels, a service provider may provide it only after specifying the user's labeling obligations and liability in the user agreement and retaining recipient and related logs for at least 6 months.",
+          "effective_date": "2025-09-01"
+        },
+        {
+          "anchor_id": "art-10",
+          "ref": "Art. 10",
+          "summary": "Users must declare and label published synthetic content; no organization or individual may maliciously delete, tamper with, forge or conceal required labels, or provide tools or services for doing so.",
+          "effective_date": "2025-09-01"
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+        "check_cadence_days": 90,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
+    "cn.network-data-security.2024": {
+      "id": "cn.network-data-security.2024",
+      "schema_version": "0.1",
+      "type": "regulation",
+      "authority_level": "binding",
+      "issuer": "State Council of the People's Republic of China",
+      "jurisdiction": "CN",
+      "title": "Regulations on Network Data Security Management (State Council Decree No. 790)",
+      "canonical_url": "https://www.gov.cn/zhengce/content/202409/content_6977766.htm",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "zh",
+          "is_authoritative": true,
+          "url": "https://www.gov.cn/zhengce/content/202409/content_6977766.htm",
+          "note": "Authoritative Chinese text published on the State Council portal (gov.cn) on 30 September 2024."
+        }
+      ],
+      "effective_from": "2025-01-01",
+      "phased_dates": [
+        {
+          "date": "2024-08-30",
+          "milestone": "Adopted at the 40th Executive Meeting of the State Council"
+        },
+        {
+          "date": "2024-09-24",
+          "milestone": "Promulgated as State Council Decree No. 790"
+        },
+        {
+          "date": "2025-01-01",
+          "milestone": "Enters into force (Art. 64)"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "art-2",
+          "ref": "Art. 2",
+          "summary": "Applies to network data processing activities within China, extraterritorial processing of personal information of natural persons in China under PIPL Art. 3(2), and extraterritorial processing harming China's national security, public interest or lawful rights of citizens or organizations.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-10",
+          "ref": "Art. 10",
+          "summary": "Network data processors discovering security defects or vulnerabilities in products or services must immediately remediate them, notify users and report to authorities; where national security or public interest is endangered, reporting is required within 24 hours.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-11",
+          "ref": "Art. 11",
+          "summary": "Network data processors must maintain an incident contingency plan, activate it immediately on a network data security incident, report to competent authorities, notify affected parties promptly when lawful rights are harmed, and report suspected criminal offenses to public or state security authorities.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-12",
+          "ref": "Art. 12",
+          "summary": "When providing or entrusting personal information or important data to another processor, the processor must bind the recipient by contract on purpose, method, scope and security obligations, supervise compliance, and retain processing records for at least 3 years.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-28",
+          "ref": "Art. 28",
+          "summary": "Network data processors processing the personal information of 10,000,000 or more individuals must also comply with Arts. 30 and 32 governing processors of important data.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-30",
+          "ref": "Art. 30",
+          "summary": "Important-data processors (and 10M+ personal-information processors via Art. 28) must designate a management-level network data security officer with direct authority to report to regulators and a dedicated security management organ responsible for policies, drills, risk monitoring, assessments and complaint handling.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-32",
+          "ref": "Art. 32",
+          "summary": "When a merger, division, dissolution or bankruptcy may affect data security, important-data processors (and 10M+ personal-information processors via Art. 28) must protect data security and report the disposal plan and recipient details to provincial-or-higher authorities.",
+          "effective_date": "2025-01-01"
+        },
+        {
+          "anchor_id": "art-57",
+          "ref": "Art. 57",
+          "summary": "Violating Arts. 29(2), 30(2)-(3), 31 or 32 carries warnings and fines of RMB 50,000 to 500,000 (RMB 10,000 to 100,000 for responsible individuals), escalating on refusal to rectify or severe consequences such as massive data leakage to RMB 500,000 to 2,000,000, suspension or license revocation, and RMB 50,000 to 200,000 for responsible individuals.",
+          "effective_date": "2025-01-01"
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://www.gov.cn/zhengce/content/202409/content_6977766.htm",
+        "check_cadence_days": 90,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
     "eu.ai-act-amendment.2026": {
       "id": "eu.ai-act-amendment.2026",
       "schema_version": "0.1",
@@ -606,6 +919,109 @@
         "last_checked": "2026-12-20",
         "watch_status": "ok",
         "content_hash": "sha256:903ef1202e408dafcdd5cf50032ad0c1de9288f731f8d9a908feeac40bbf85d2"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": false
+      }
+    },
+    "eu.cra.2024": {
+      "id": "eu.cra.2024",
+      "schema_version": "0.1",
+      "type": "legislation",
+      "authority_level": "binding",
+      "issuer": "European Parliament and Council of the European Union",
+      "jurisdiction": "EU",
+      "title": "Regulation (EU) 2024/2847 (Cyber Resilience Act), as amended by Regulation (EU) 2025/327",
+      "canonical_url": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng",
+      "canonical_uri_scheme": "ELI",
+      "languages": [
+        {
+          "code": "en",
+          "is_authoritative": true,
+          "url": "https://eur-lex.europa.eu/eli/reg/2024/2847/oj/eng",
+          "note": "All 24 EU official languages published in the Official Journal are equally authentic."
+        }
+      ],
+      "effective_from": "2024-12-10",
+      "phased_dates": [
+        {
+          "date": "2024-10-23",
+          "milestone": "Adopted by the European Parliament and the Council"
+        },
+        {
+          "date": "2024-12-10",
+          "milestone": "Entry into force, twentieth day following publication in the Official Journal (Art. 71(1))"
+        },
+        {
+          "date": "2025-02-11",
+          "milestone": "Amended by Regulation (EU) 2025/327 (European Health Data Space)"
+        },
+        {
+          "date": "2026-06-11",
+          "milestone": "Chapter IV (Arts. 35-51, notification of conformity assessment bodies) applies (Art. 71(2))"
+        },
+        {
+          "date": "2026-09-11",
+          "milestone": "Article 14 reporting obligations for manufacturers (actively exploited vulnerabilities and severe incidents via ENISA SRP) apply (Art. 71(2))"
+        },
+        {
+          "date": "2027-12-11",
+          "milestone": "Full application, including Annex I essential cybersecurity requirements, vulnerability handling, SBOMs and Art. 24 OSS steward duties (Art. 71(2))"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "art-2",
+          "ref": "Art. 2",
+          "summary": "Applies to products with digital elements made available on the market whose intended purpose or reasonably foreseeable use includes a direct or indirect logical or physical data connection to a device or network, excluding sectoral acts such as MDR, IVDR, motor vehicles, civil aviation and marine equipment.",
+          "effective_date": "2027-12-11"
+        },
+        {
+          "anchor_id": "art-3-1-2",
+          "ref": "Art. 3(1)-(2)",
+          "summary": "Defines 'product with digital elements' as a software or hardware product and its remote data processing solutions (including separately placed components), and 'remote data processing' as remote processing developed by or under the manufacturer's responsibility without which the product cannot perform one of its functions.",
+          "effective_date": "2026-09-11"
+        },
+        {
+          "anchor_id": "art-14",
+          "ref": "Art. 14",
+          "summary": "Manufacturers must notify actively exploited vulnerabilities and severe incidents affecting the security of a product with digital elements simultaneously to the designated CSIRT coordinator and ENISA via the Single Reporting Platform: early warning within 24 hours, notification within 72 hours, and final report within 14 days of a corrective measure or 1 month for severe incidents.",
+          "effective_date": "2026-09-11"
+        },
+        {
+          "anchor_id": "art-24",
+          "ref": "Art. 24",
+          "summary": "Open-source software stewards must maintain a verifiable cybersecurity policy, cooperate with market surveillance authorities on request, and comply with Art. 14(1) reporting to the extent they are involved in development of the product.",
+          "effective_date": "2027-12-11"
+        },
+        {
+          "anchor_id": "art-64",
+          "ref": "Art. 64(2)-(4)",
+          "summary": "Non-compliance with Annex I essential requirements or Arts. 13-14 carries fines up to EUR 15,000,000 or 2.5% of worldwide annual turnover, whichever is higher; other specified obligations up to EUR 10M or 2%; incorrect information up to EUR 5M or 1%.",
+          "effective_date": "2027-12-11"
+        },
+        {
+          "anchor_id": "art-71",
+          "ref": "Art. 71",
+          "summary": "Enters into force 20 days after OJ publication (2024-12-10); applies from 2027-12-11, except Chapter IV (Arts. 35-51) from 2026-06-11 and Art. 14 reporting obligations from 2026-09-11.",
+          "effective_date": "2024-12-10"
+        }
+      ],
+      "status": "amended",
+      "watch_feed": {
+        "feed_type": "api",
+        "url": "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232024R2847%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx",
+        "check_cadence_days": 30,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:15aa566712d9cc3d71ee575c92bf3a0f556e048810c315009205a32d68c0201f"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -905,6 +1321,174 @@
         "verified_at": "2026-12-18",
         "method": "ai_assisted_draft",
         "archive_url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": true
+      }
+    },
+    "kr.ai-basic-act.2025": {
+      "id": "kr.ai-basic-act.2025",
+      "schema_version": "0.1",
+      "type": "legislation",
+      "authority_level": "binding",
+      "issuer": "National Assembly of the Republic of Korea",
+      "jurisdiction": "KR",
+      "title": "Framework Act on the Development of Artificial Intelligence and the Creation of a Foundation for Trust (Act No. 20676)",
+      "canonical_url": "https://www.law.go.kr/lsInfoP.do?lsiSeq=268543",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "ko",
+          "is_authoritative": true,
+          "url": "https://www.law.go.kr/lsInfoP.do?lsiSeq=268543",
+          "note": "Authoritative Korean statutory text published via the Ministry of Government Legislation (MOLEG) National Law Information Center."
+        },
+        {
+          "code": "en",
+          "is_authoritative": false,
+          "url": "https://www.law.go.kr/LSW/eng/engLsInfoR.do?lsiSeq=268543",
+          "note": "Unofficial English translation by the Korea Legislation Research Institute (KLRI); only the Korean text has legal authority and may reflect later amendments."
+        }
+      ],
+      "effective_from": "2026-01-22",
+      "phased_dates": [
+        {
+          "date": "2025-01-21",
+          "milestone": "Promulgated as Act No. 20676"
+        },
+        {
+          "date": "2026-01-22",
+          "milestone": "General enforcement date, one year after promulgation (Addenda Art. 1)"
+        },
+        {
+          "date": "2026-01-24",
+          "milestone": "Digital medical device reference in Art. 2(4)(d) enters into force (Addenda Art. 1 proviso)"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "art-31",
+          "ref": "Art. 31(1)-(3)",
+          "summary": "AI business operators providing high-impact or generative AI products or services must notify users in advance (para. 1), label outputs generated by generative AI (para. 2), and clearly notify or label realistic virtual sound, image or video outputs difficult to distinguish from real ones, with an unobtrusive exception for artistic or creative works (para. 3).",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-32",
+          "ref": "Art. 32(1)-(2)",
+          "summary": "AI business operators whose AI system's cumulative training computation meets or exceeds the standard prescribed by Presidential Decree must identify, assess and mitigate lifecycle risks, maintain a safety-incident monitoring and response system, and submit implementation results to the Minister of Science and ICT.",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-33",
+          "ref": "Art. 33(1)",
+          "summary": "When providing AI or products and services using it, an AI business operator must review in advance whether the system constitutes high-impact AI and may request confirmation from the Minister of Science and ICT.",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-34",
+          "ref": "Art. 34(1)",
+          "summary": "AI business operators providing high-impact AI or products/services using it must implement safety and trustworthiness measures: a risk management plan, an explanation plan covering final results, main criteria and learning-data overview where technically feasible, a user protection plan, human management and oversight, and retained verification documents.",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-35",
+          "ref": "Art. 35(1)-(2)",
+          "summary": "When providing products or services using high-impact AI, an AI business operator must endeavor to assess the impact on fundamental rights in advance; State agencies give priority consideration to products or services that have undergone an impact assessment.",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-36",
+          "ref": "Art. 36(1)-(3)",
+          "summary": "A foreign AI business operator with no address or business office in Korea that meets the user-count or sales standards prescribed by Presidential Decree must designate a domestic agent in Korea in writing and report the designation to the Minister of Science and ICT.",
+          "effective_date": "2026-01-22"
+        },
+        {
+          "anchor_id": "art-43",
+          "ref": "Art. 43(1)",
+          "summary": "Administrative fines up to KRW 30 million apply for failing to provide advance notification under Art. 31(1), failing to designate a domestic agent under Art. 36(1), or failing to comply with a corrective order under Art. 40(3).",
+          "effective_date": "2026-01-22"
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://www.law.go.kr/LSW/eng/engLsInfoR.do?lsiSeq=268543",
+        "check_cadence_days": 60,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": true
+      }
+    },
+    "kr.pipc-pipa-amendment.2026": {
+      "id": "kr.pipc-pipa-amendment.2026",
+      "schema_version": "0.1",
+      "type": "guidance",
+      "authority_level": "persuasive",
+      "issuer": "Personal Information Protection Commission (Republic of Korea)",
+      "jurisdiction": "KR",
+      "title": "PIPC Press Release on Amended Personal Information Protection Act Taking Effect 11 September 2026",
+      "canonical_url": "https://pipc.go.kr/eng/user/ltn/new/noticeDetail.do?bbsId=BBSMSTR_000000000001&nttId=3005",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "en",
+          "is_authoritative": false,
+          "url": "https://pipc.go.kr/eng/user/ltn/new/noticeDetail.do?bbsId=BBSMSTR_000000000001&nttId=3005",
+          "note": "Unofficial English translation by PIPC of its March 2026 press release summarizing the PIPA amendment effective 2026-09-11; verify exact statutory article numbers against the Korean PIPA text."
+        }
+      ],
+      "effective_from": "2026-09-11",
+      "phased_dates": [
+        {
+          "date": "2026-02-12",
+          "milestone": "Amendment passed by the National Assembly Plenary Meeting"
+        },
+        {
+          "date": "2026-03-10",
+          "milestone": "Promulgated following Cabinet approval on 3 March 2026"
+        },
+        {
+          "date": "2026-09-11",
+          "milestone": "Amended PIPA provisions summarized in this PIPC notice take effect"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "punitive-penalties-10pct",
+          "ref": "Section 1 (Punitive penalties and preventive-investment incentives)",
+          "summary": "Summarizes the amended PIPA special sanction ceiling of up to 10% of annual turnover for repeated or severe data breaches (up from 3%), alongside sanction reductions for documented preventive privacy budgets, personnel and safeguards unless caused by intent or gross negligence.",
+          "effective_date": "2026-09-11"
+        },
+        {
+          "anchor_id": "potential-breach-notice",
+          "ref": "Section 2 (Notification system for potential data breaches and redress info)",
+          "summary": "Summarizes the amended PIPA mandate requiring personal data processors to notify or report when aware of potential/likely data breaches (including forgery, alteration or ransomware damage), and requiring breach notices to include redress information on damages and dispute mediation.",
+          "effective_date": "2026-09-11"
+        }
+      ],
+      "status": "current",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://pipc.go.kr/eng/user/ltn/new/noticeDetail.do?bbsId=BBSMSTR_000000000001&nttId=3005",
+        "check_cadence_days": 60,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
       },
       "_compiled": {
         "drift_status": "clean",
@@ -1232,9 +1816,521 @@
         "ttl_status": "fresh",
         "has_unofficial_translation": false
       }
+    },
+    "vn.ai-law.2025": {
+      "id": "vn.ai-law.2025",
+      "schema_version": "0.1",
+      "type": "legislation",
+      "authority_level": "binding",
+      "issuer": "National Assembly of the Socialist Republic of Viet Nam",
+      "jurisdiction": "VN",
+      "title": "Law on Artificial Intelligence (Law No. 134/2025/QH15)",
+      "canonical_url": "https://en.baochinhphu.vn/viet-nams-law-on-artificial-intelligence-111260715113551787.htm",
+      "canonical_uri_scheme": "OFFICIAL_URL",
+      "languages": [
+        {
+          "code": "vi",
+          "is_authoritative": true,
+          "url": "https://vanban.chinhphu.vn/",
+          "note": "Only the Vietnamese text enacted by the National Assembly and published on the Government Official Gazette / legal portal is legally binding."
+        },
+        {
+          "code": "en",
+          "is_authoritative": false,
+          "url": "https://en.baochinhphu.vn/viet-nams-law-on-artificial-intelligence-111260715113551787.htm",
+          "note": "English reference translation published by Viet Nam Government News (Bao Chinh Phu) on 15 July 2026; not legally binding."
+        }
+      ],
+      "effective_from": "2026-03-01",
+      "phased_dates": [
+        {
+          "date": "2025-12-10",
+          "milestone": "Adopted by the 15th National Assembly at its 10th session"
+        },
+        {
+          "date": "2026-03-01",
+          "milestone": "Enters into force (Art. 34)"
+        },
+        {
+          "date": "2027-03-01",
+          "milestone": "12-month transitional deadline for pre-March 2026 AI systems outside healthcare, education and finance (Art. 35(1)(b))"
+        },
+        {
+          "date": "2027-09-01",
+          "milestone": "18-month transitional deadline for pre-March 2026 AI systems in healthcare, education and finance (Art. 35(1)(a))"
+        }
+      ],
+      "anchors": [
+        {
+          "anchor_id": "art-3-4",
+          "ref": "Art. 3(4)",
+          "summary": "Defines 'Provider' as any organization or individual that circulates an AI system or puts it into use under its own name, brand or trademark, regardless of whether the system was developed by itself or a third party.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-8",
+          "ref": "Art. 8",
+          "summary": "Establishes the National Single-Window Artificial Intelligence Portal for receiving AI system classification notifications, serious incident reports, periodical reports and conformity disclosures while protecting business secrets and personal data.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-10",
+          "ref": "Art. 10(1)-(3)",
+          "summary": "Providers must self-classify AI systems before putting them into use, prepare classification dossiers for medium-risk and high-risk systems, and notify those classification results to the Ministry of Science and Technology via the National Single-Window AI Portal before putting them into service.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-11",
+          "ref": "Art. 11(1)-(4)",
+          "summary": "Providers must design direct-interaction AI systems to inform users they are interacting with AI (para. 1) and mark generated audio, image and video in machine-readable format (para. 2); deployers must clearly notify the public of AI-generated/edited content capable of causing confusion over real persons or events and clearly label deepfake voice/likeness simulations (paras. 3-4).",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-12",
+          "ref": "Art. 12(1)-(4)",
+          "summary": "On a serious AI incident, developers and providers must promptly apply technical measures to rectify, temporarily suspend or recall the system and notify the competent authority via the National Single-Window AI Portal; deployers must record, promptly notify and coordinate rectification.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-14-1-e",
+          "ref": "Art. 14(1)(c), (e) and Art. 15(1)(b)",
+          "summary": "High-risk providers must compile and retain technical dossiers and logs for inspection, and medium- and high-risk providers owe functional-level accountability without being required to disclose source code, detailed algorithms, parameter sets or business/technological secrets.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-14-6",
+          "ref": "Art. 14(6)",
+          "summary": "Foreign providers whose high-risk AI systems are provided in Viet Nam must maintain a legal point of contact in Viet Nam, or a commercial presence or authorized representative in Viet Nam if the system is subject to mandatory pre-service conformity certification under Art. 13(2)(a).",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-28-3",
+          "ref": "Art. 28(3)",
+          "summary": "During inspection and examination, relevant organizations must provide technical dossiers, system logs, training data and other necessary information to determine causes of violations or incidents, subject to laws on state secrets, personal data and intellectual property.",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-29-2",
+          "ref": "Art. 29(2)-(3)",
+          "summary": "Even when a high-risk AI system is managed, operated and utilized in compliance with regulations, if damages still occur, the deploying party is liable to compensate the aggrieved party first and may request reimbursement from the provider, developer or relevant parties subject to any agreement between them (exemptions for aggrieved party's sole intentional fault or force majeure).",
+          "effective_date": "2026-03-01"
+        },
+        {
+          "anchor_id": "art-35",
+          "ref": "Art. 35(1)",
+          "summary": "AI systems put into operation before 2026-03-01 must comply within 18 months (by 2027-09-01) in healthcare, education and finance, and within 12 months (by 2027-03-01) in other sectors.",
+          "effective_date": "2026-03-01"
+        }
+      ],
+      "status": "in_force",
+      "watch_feed": {
+        "feed_type": "manual",
+        "url": "https://en.baochinhphu.vn/viet-nams-law-on-artificial-intelligence-111260715113551787.htm",
+        "check_cadence_days": 60,
+        "last_checked": "2026-12-20",
+        "watch_status": "ok"
+      },
+      "verification": {
+        "verified_by": "@royazr",
+        "verified_at": "2026-12-20",
+        "method": "ai_assisted_draft"
+      },
+      "_compiled": {
+        "drift_status": "clean",
+        "ttl_status": "fresh",
+        "has_unofficial_translation": true
+      }
     }
   },
   "principles": {
+    "ai.cn-synthetic-content-labeling": {
+      "id": "ai.cn-synthetic-content-labeling",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Apply explicit user labels and implicit file-metadata labels to AI-generated synthetic content (China)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "CN"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer",
+          "gpai_provider"
+        ],
+        "conditions": {
+          "any_of": [
+            "synthetic_content_generation",
+            "ai_content_distribution_platform"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Since 1 September 2025, China's Measures for Labeling AI-Generated Synthetic Content (Guoxinban Tongzi [2025] No. 2) require covered generative providers to add both prominent explicit labels (preserved on download, copy or export, Art. 4) and implicit file-metadata labels with content attributes, provider name/code and content ID (Art. 5). Distribution platforms must verify metadata, display public reminders and embed propagation metadata (Art. 6). Unlabeled user-requested exports require agreement notice and >=6-month logs (Art. 9); malicious label tampering is prohibited (Art. 10).",
+        "non_negotiables": [
+          "Apply both explicit perceptible labels (preserved on download/export) and implicit file-metadata labels containing attribute, provider identifier and content ID on covered synthetic outputs (Arts. 3-5).",
+          "For distribution platforms, inspect incoming file metadata, show clear public reminders on labeled, user-declared or detected synthetic content, and add propagation metadata (Art. 6).",
+          "Do not provide tools or services that maliciously delete, tamper with, forge or conceal required synthetic-content labels (Art. 10)."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: apply both explicit UI/export labels and GB 45438-2025-aligned implicit file-metadata labels across all China-facing synthetic outputs without offering Art. 9 unlabeled exports.",
+          "balanced": "Implement Arts. 4-5 dual-layer labeling and Art. 6 platform verification by default, and allow Art. 9 unlabeled user exports only with explicit user-agreement terms and >=6-month recipient logging."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "cn.ai-content-labeling.2025#art-4",
+            "cn.ai-content-labeling.2025#art-5",
+            "cn.ai-content-labeling.2025#art-6"
+          ],
+          "balanced": [
+            "cn.ai-content-labeling.2025#art-4",
+            "cn.ai-content-labeling.2025#art-5",
+            "cn.ai-content-labeling.2025#art-9"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "cn.ai-content-labeling.2025",
+          "anchor_ids": [
+            "art-3",
+            "art-4",
+            "art-5",
+            "art-6",
+            "art-9",
+            "art-10"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 3, Art. 4, Art. 5, Art. 6, Art. 9, Art. 10"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.cn-label.dual-layer-metadata",
+            "control": "Embed prominent explicit labels in UI and exported files (Art. 4) and implicit file-header metadata carrying content attribute, provider name/code and content ID (Art. 5), plus platform metadata inspection and propagation tags where distributing content (Art. 6).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "high",
+            "tiers": {
+              "startup": "Add explicit text/watermark badges on generated outputs and embed required metadata fields in exported media headers.",
+              "growth": "Automate CI validation verifying explicit and implicit file-metadata fields survive export and distribution pipelines.",
+              "enterprise": "Implement full dual-layer labeling and platform ingestion verification aligned with GB 45438-2025 and CAC filing documentation."
+            },
+            "evidence": [
+              "Sample exported files showing preserved explicit labels and implicit file-header metadata"
+            ]
+          }
+        ],
+        "legal_contractual": [
+          {
+            "control_id": "ai.cn-label.agreement-and-logs",
+            "control": "Disclose labeling methods and user obligations in user service agreements, and if offering Art. 9 unlabeled exports on user request, retain recipient and delivery logs for at least 6 months.",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "engineer"
+            ],
+            "effort": "low",
+            "evidence": [
+              "User service agreement labeling disclosure and 6-month Art. 9 log retention configuration (if applicable)"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Handled by CAC, telecom, public security and broadcast authorities under applicable laws, administrative regulations and departmental rules (Art. 13)",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding China CAC/MIIT/MPS/NRTA Measures for Labeling AI-Generated Synthetic Content Arts. 3-6, 9 and 10, verified directly against the authoritative Chinese text on cac.gov.cn."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "fb7ce663-a7ca-53b0-a977-934930b72232",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "ai.eu-synthetic-content-marking": {
+      "id": "ai.eu-synthetic-content-marking",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Mark AI-generated synthetic audio, image, video or text in a machine-readable format (EU)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "EU"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "gpai_provider"
+        ],
+        "conditions": {
+          "all_of": [
+            "synthetic_content_generation"
+          ],
+          "none_of": [
+            "assistive_standard_editing_only"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Since 2 August 2026 (with pre-2 August 2026 systems required to comply by 2 December 2026 under Art. 111(4)), providers of AI systems, including GPAI systems, generating synthetic audio, image, video or text must mark outputs in a machine-readable format detectable as artificially generated or manipulated, using effective, interoperable, robust and reliable technical solutions as far as technically feasible (Art. 50(2)). Does not apply to assistive standard-editing functions that do not substantially alter deployer inputs or semantics, or authorised criminal-offence uses.",
+        "non_negotiables": [
+          "Embed machine-readable provenance or marking metadata on generated synthetic audio, image, video and text outputs where technically feasible (Art. 50(2)).",
+          "Preserve machine-readable marking across default download, export and API response pipelines."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: embed C2PA or equivalent cryptographic file-metadata provenance and watermarking by default on every generative pipeline, including borderline editing workflows.",
+          "balanced": "Apply interoperable machine-readable marking (such as C2PA metadata and state-of-the-art watermarking) to substantive synthetic outputs while documenting any Art. 50(2) assistive-editing exclusions and feasibility limits."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "eu.ai-act.2024#art-50-2",
+            "eu.ai-act.2024#art-111-4"
+          ],
+          "balanced": [
+            "eu.ai-act.2024#art-50-2",
+            "eu.ai-act.2024#art-111-4"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "eu.ai-act.2024",
+          "anchor_ids": [
+            "art-50-2",
+            "art-50-5",
+            "art-99-4",
+            "art-111-4"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 50(2), Art. 50(5), Art. 99(4), (6) and (6a), Art. 111(4)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.eu-mark.machine-readable-provenance",
+            "control": "Embed interoperable, machine-readable provenance metadata or watermarks (such as C2PA manifests) in synthetic audio, image, video and text generation pipelines and verify retention on export (Art. 50(2)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "tiers": {
+              "startup": "Attach C2PA or signed provenance metadata on generated media exports and machine-readable AI-origin headers on generated text APIs.",
+              "growth": "Enforce automated CI tests confirming provenance metadata survives transcoding, resizing and download endpoints.",
+              "enterprise": "Deploy cryptographic provenance signing with key rotation, multi-modal watermark verification and code-of-practice conformance testing."
+            },
+            "evidence": [
+              "Automated provenance-marking test results across generated file formats"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "ai.eu-mark.feasibility-record",
+            "control": "Document technical feasibility constraints, chosen marking standards and any Art. 50(2) assistive-editing carve-out determinations for each generative feature.",
+            "waivable": false,
+            "roles": [
+              "pm",
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Generative marking architecture and Art. 50(2) scope assessment"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Up to EUR 15M or 3% of worldwide annual turnover, whichever is higher; for SMEs and SMCs, whichever is lower (EU AI Act Art. 99(4)(g), (6), (6a))",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding EU AI Act Art. 50(2) machine-readable synthetic-content marking and the Art. 111(4) 2026-12-02 legacy deadline, verified against 02024R1689-20260727."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "27f6a26e-9944-5d12-826a-e7a0862ae45b",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "ai.eu-transparency-disclosure": {
+      "id": "ai.eu-transparency-disclosure",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Disclose direct AI interactions, emotion or biometric categorisation, and deepfake or public-interest AI content (EU)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "EU"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer",
+          "gpai_provider"
+        ],
+        "conditions": {
+          "any_of": [
+            "ai_direct_user_interaction",
+            "emotion_or_biometric_categorisation",
+            "deepfake_or_public_interest_ai_content"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Since 2 August 2026, EU AI Act Art. 50 requires providers of AI systems intended to interact directly with natural persons to inform them unless obvious (Art. 50(1)), deployers of emotion recognition or biometric categorisation systems to inform exposed persons (Art. 50(3)), and deployers of deepfakes or public-interest AI text to disclose artificial generation or manipulation, subject to criminal-law, artistic and human-editorial exceptions (Art. 50(4)). Notices must be clear, distinguishable and accessible at the latest at first interaction or exposure (Art. 50(5)).",
+        "non_negotiables": [
+          "Provide required Art. 50(1), (3) and (4) notices clearly, distinguishably and accessibly at the latest at first interaction or exposure (Art. 50(5)).",
+          "Do not treat Art. 50(4) human-editorial or artistic exceptions as removing Art. 50(1) direct-interaction notice or GDPR obligations."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: display persistent, accessible AI disclosure banners on every human-facing AI surface, emotion/biometric module and synthetic publication without relying on the 'obvious from context' carve-out.",
+          "balanced": "Provide clear first-interaction notices where AI interaction is not obvious to a reasonably observant user, disclose all emotion/biometric systems and deepfakes, and document any Art. 50(4) human-editorial responsibility."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "eu.ai-act.2024#art-50-1",
+            "eu.ai-act.2024#art-50-5"
+          ],
+          "balanced": [
+            "eu.ai-act.2024#art-50-1",
+            "eu.ai-act.2024#art-50-3",
+            "eu.ai-act.2024#art-50-4",
+            "eu.ai-act.2024#art-50-5"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "eu.ai-act.2024",
+          "anchor_ids": [
+            "art-50-1",
+            "art-50-3",
+            "art-50-4",
+            "art-50-5",
+            "art-99-4"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 50(1), Art. 50(3), Art. 50(4), Art. 50(5), Art. 99(4), (6) and (6a)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.eu-trans.first-interaction-notice",
+            "control": "Render a clear, distinguishable and accessible AI disclosure notice at or before the user's first interaction or exposure across web, mobile, voice and API surfaces (Art. 50(1), (3)-(5)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "pm"
+            ],
+            "effort": "low",
+            "tiers": {
+              "startup": "Add a standard accessible AI disclosure header to every chatbot, voice agent and synthetic-media surface.",
+              "growth": "Enforce shared UI disclosure components in the design system with WCAG accessibility checks in CI.",
+              "enterprise": "Centralize localized, accessible AI disclosure banners across all channels with telemetry confirming delivery at first exposure."
+            },
+            "evidence": [
+              "UI screenshots and accessibility test report for first-interaction AI notices"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "ai.eu-trans.exception-review",
+            "control": "Document and approve any reliance on Art. 50(1) obviousness or Art. 50(4) artistic or human-editorial-responsibility exceptions before launch.",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "pm"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Signed Art. 50 exception rationale and editorial-responsibility record"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Up to EUR 15M or 3% of worldwide annual turnover, whichever is higher; for SMEs and SMCs, whichever is lower (EU AI Act Art. 99(4)(g), (6), (6a))",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding EU AI Act Art. 50(1), (3), (4) and (5) user-facing transparency duties, verified against consolidated text 02024R1689-20260727."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "efca57ab-383e-5465-8843-1c76ff276059",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
     "ai.high-risk-bias-examination": {
       "id": "ai.high-risk-bias-examination",
       "schema_version": "0.1",
@@ -1366,6 +2462,240 @@
         "next_review_due": "2027-03-18"
       },
       "uuid": "dda7f6a3-a3b5-5298-89a8-89157ccbda30",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "ai.kr-high-impact-governance": {
+      "id": "ai.kr-high-impact-governance",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Review high-impact AI in advance and maintain risk, explanation, oversight and user-protection controls (South Korea)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "KR"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer"
+        ],
+        "conditions": {
+          "all_of": [
+            "high_risk_ai_deployment"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Since 22 January 2026, Arts. 33-35 of South Korea's AI Basic Act (Act No. 20676) require AI business operators to review in advance whether an AI system is high-impact AI (Art. 33(1)), implement safety and trustworthiness measures including a risk management plan, an explanation plan for final results, main criteria and learning-data overview where technically feasible, a user protection plan, human management and oversight, and retained verification documentation (Art. 34(1)), and endeavor to assess fundamental-rights impacts in advance (Art. 35(1)).",
+        "non_negotiables": [
+          "Complete and document a pre-launch high-impact AI classification review under Art. 33(1), requesting MSIT confirmation where uncertain.",
+          "Maintain risk management, explanation, user-protection and human-oversight controls with retained verification documents (Art. 34(1))."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: run a full fundamental-rights impact assessment under Art. 35 and obtain formal MSIT confirmation on borderline high-impact deployments before launch.",
+          "balanced": "Perform the Art. 33 advance classification check, implement all Art. 34(1) governance measures (or Presidential Decree equivalents under Art. 34(3)), and perform an Art. 35 impact assessment especially for public-sector buyers."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "kr.ai-basic-act.2025#art-33",
+            "kr.ai-basic-act.2025#art-34",
+            "kr.ai-basic-act.2025#art-35"
+          ],
+          "balanced": [
+            "kr.ai-basic-act.2025#art-33",
+            "kr.ai-basic-act.2025#art-34"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "kr.ai-basic-act.2025",
+          "anchor_ids": [
+            "art-33",
+            "art-34",
+            "art-35",
+            "art-43"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 33(1), Art. 34(1), Art. 35(1)-(2), Art. 43(1)"
+        }
+      ],
+      "counsel": {
+        "organizational": [
+          {
+            "control_id": "ai.kr-high-impact.governance-dossier",
+            "control": "Document the Art. 33 pre-launch high-impact review and maintain the Art. 34(1) risk management plan, outcome-explanation and learning-data overview, user-protection plan, human-oversight assignment and verification records.",
+            "waivable": false,
+            "roles": [
+              "pm",
+              "counsel",
+              "engineer"
+            ],
+            "effort": "high",
+            "tiers": {
+              "startup": "Compile a concise high-impact AI dossier covering classification rationale, human-in-the-loop escalation and training-data overview.",
+              "growth": "Integrate Art. 33/34 governance checklists and explanation templates into the product launch gate.",
+              "enterprise": "Maintain audited risk-management, explanation and fundamental-rights impact-assessment packs aligned with MSIT public notices."
+            },
+            "evidence": [
+              "High-impact AI classification review and Art. 34(1) compliance dossier"
+            ]
+          },
+          {
+            "control_id": "ai.kr-high-impact.rights-impact-assessment",
+            "control": "Conduct a pre-deployment fundamental-rights impact assessment under Art. 35(1) to support user protection and public-agency procurement eligibility.",
+            "waivable": true,
+            "roles": [
+              "counsel",
+              "pm"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "Fundamental-rights impact assessment report"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Up to KRW 30 million administrative fine for non-compliance with an MSIT corrective order (Act No. 20676, Art. 43(1)(3))",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding South Korea AI Basic Act Arts. 33-35 high-impact AI review and governance measures, verified against the KLRI English translation."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "7516d326-dc93-5005-8348-b55b2d0ee660",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "ai.kr-transparency-and-labeling": {
+      "id": "ai.kr-transparency-and-labeling",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Provide advance AI user notice and label generative or realistic synthetic outputs (South Korea)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "KR"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer",
+          "gpai_provider"
+        ],
+        "conditions": {
+          "any_of": [
+            "ai_direct_user_interaction",
+            "synthetic_content_generation",
+            "high_risk_ai_deployment",
+            "deepfake_or_public_interest_ai_content"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Since 22 January 2026, Art. 31 of South Korea's AI Basic Act (Act No. 20676) requires AI business operators providing products or services using high-impact or generative AI to notify users in advance (Art. 31(1)), label outputs generated by generative AI (Art. 31(2)), and clearly notify or label virtual sound, image or video outputs difficult to distinguish from real ones, with an unobtrusive manner permitted for artistic or creative works (Art. 31(3)). Failure to provide the Art. 31(1) advance notice is a direct administrative-fine trigger under Art. 43(1)(1).",
+        "non_negotiables": [
+          "Notify Korean users in advance whenever a product or service operates on high-impact AI or generative AI (Art. 31(1)).",
+          "Label generative AI outputs and clearly distinguish realistic virtual audio, image or video outputs from real content (Art. 31(2)-(3))."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: ship Korean-language advance notices and visible plus machine-readable output labels immediately across all generative and high-impact features without relying on ministerial fine grace periods.",
+          "balanced": "Implement advance notice in product onboarding/UI and label generative and realistic synthetic outputs in line with Art. 31 and MSIT Presidential Decree standards."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "kr.ai-basic-act.2025#art-31",
+            "kr.ai-basic-act.2025#art-43"
+          ],
+          "balanced": [
+            "kr.ai-basic-act.2025#art-31"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "kr.ai-basic-act.2025",
+          "anchor_ids": [
+            "art-31",
+            "art-43"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 31(1)-(3), Art. 43(1)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.kr-trans.advance-notice-and-label",
+            "control": "Display advance Korean-language notice before users engage with high-impact or generative AI features and attach clear output labels on generative and realistic synthetic media (Art. 31(1)-(3)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "pm"
+            ],
+            "effort": "low",
+            "tiers": {
+              "startup": "Add pre-interaction Korean AI disclosure text and visible output watermarks on generated media.",
+              "growth": "Combine localized pre-interaction notices with default machine-readable provenance metadata and visible deepfake badges.",
+              "enterprise": "Enforce release-gated transparency checks mapped to MSIT Presidential Decree labeling rules across all Korean-market surfaces."
+            },
+            "evidence": [
+              "Localized Korean pre-interaction disclosure screenshots and output labeling test logs"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "medium",
+        "statutory_penalty_ceiling": "Administrative fine up to KRW 30 million for failing to provide advance notice under Art. 31(1) or ignoring a corrective order (Act No. 20676, Art. 43(1))",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding South Korea AI Basic Act (Act No. 20676) Art. 31 transparency and Art. 43 fine triggers, verified against the KLRI English translation."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "8934a7b9-d37e-57c4-8443-00c437aaa614",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
@@ -1570,6 +2900,262 @@
         }
       }
     },
+    "ai.vn-classification-and-marking": {
+      "id": "ai.vn-classification-and-marking",
+      "schema_version": "0.1",
+      "domain": "ai-governance",
+      "title": "Self-classify, notify on the National Portal, mark synthetic outputs and keep a local contact for AI in Viet Nam",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "VN"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_provider",
+          "ai_deployer",
+          "gpai_provider"
+        ],
+        "conditions": {
+          "any_of": [
+            "ai_direct_user_interaction",
+            "synthetic_content_generation",
+            "medium_risk_ai_deployment",
+            "high_risk_ai_deployment",
+            "ai_rebranded_third_party_model"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Viet Nam's Law on AI (No. 134/2025/QH15, effective 1 March 2026), putting a third-party AI system into use under your own name, brand or trademark makes you a Provider (Art. 3(4)). Providers must self-classify systems and notify medium- and high-risk tiers via the National Single-Window AI Portal before service (Art. 10(1)-(3)), provide interaction notices and machine-readable audio/image/video marking (Art. 11(1)-(2)), retain dossiers/logs for inspection (Arts. 14(1), 28(3)), and maintain a local contact or representative for foreign high-risk AI (Art. 14(6)).",
+        "non_negotiables": [
+          "Treat any third-party AI system circulated or put into use under your own name, brand or trademark as triggering statutory Provider obligations (Art. 3(4)).",
+          "Notify medium-risk and high-risk AI system classifications to MOST via the National Single-Window AI Portal before putting them into service (Art. 10(3)).",
+          "Designate a legal point of contact in Viet Nam (or a commercial presence or authorized representative if mandatory pre-service certification applies) for foreign high-risk AI systems (Art. 14(6))."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: complete Portal classification dossiers, machine-readable marking and local contact designation before launch even for legacy systems within the Art. 35 transitional windows (1 March 2027 general; 1 September 2027 healthcare/education/finance).",
+          "balanced": "Apply full pre-service Portal notifications and marking to systems launched on or after 1 March 2026, and track legacy pre-March 2026 systems against the Art. 35(1) deadlines of 1 March 2027 and 1 September 2027."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "vn.ai-law.2025#art-10",
+            "vn.ai-law.2025#art-11",
+            "vn.ai-law.2025#art-14-6",
+            "vn.ai-law.2025#art-35"
+          ],
+          "balanced": [
+            "vn.ai-law.2025#art-10",
+            "vn.ai-law.2025#art-35"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "vn.ai-law.2025",
+          "anchor_ids": [
+            "art-3-4",
+            "art-8",
+            "art-10",
+            "art-11",
+            "art-12",
+            "art-14-1-e",
+            "art-14-6",
+            "art-28-3",
+            "art-35"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 3(4), Art. 8, Art. 10(1)-(3), Art. 11(1)-(4), Art. 12(1)-(4), Art. 14(1)(c), (e) and Art. 15(1)(b), Art. 14(6), Art. 28(3), Art. 35(1)"
+        }
+      ],
+      "counsel": {
+        "technological": [
+          {
+            "control_id": "ai.vn.marking-and-inspection-logs",
+            "control": "Implement direct-interaction user notices, machine-readable marking on AI-generated audio, image and video (Art. 11(1)-(2)), and retained technical dossiers and system logs ready for inspection without exposing source code or model weights (Arts. 14(1)(c), (e), 28(3)).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "tiers": {
+              "startup": "Embed provenance metadata on generated media and retain structured system and incident logs.",
+              "growth": "Maintain automated release-gated technical dossiers and portal-ready serious-incident reporting runbooks (Art. 12).",
+              "enterprise": "Operate an auditable AI registry mapping risk tiers, Portal notification IDs, media-marking verification and trade-secret-protected inspection packs."
+            },
+            "evidence": [
+              "Media-marking verification logs and technical inspection dossier"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "ai.vn.portal-classification-and-contact",
+            "control": "Perform pre-service risk self-classification, notify medium- and high-risk systems on the National Single-Window AI Portal (Art. 10(3)), and designate a Viet Nam legal point of contact or authorized representative for foreign high-risk AI (Art. 14(6)).",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "pm"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "National Single-Window AI Portal classification filing receipt and local contact designation"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Administrative sanctions, public disclosure of sanction decisions, suspension/recall orders and civil damages liability (Law 134/2025/QH15 Arts. 8, 12, 28-29)",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding Viet Nam Law on AI (No. 134/2025/QH15) Arts. 3(4), 8, 10, 11, 12, 14(1)(e), 14(6), 28(3) and 35, verified against the Government News English translation."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "41d0e4b4-9dd4-5c95-8f6c-75baa4f77f88",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "comm.vn-ai-deployer-reimbursement": {
+      "id": "comm.vn-ai-deployer-reimbursement",
+      "schema_version": "0.1",
+      "domain": "commercial",
+      "title": "Secure contractual reimbursement rights from AI providers when deploying high-risk AI in Viet Nam",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "VN"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "ai_deployer",
+          "enterprise_customer"
+        ],
+        "conditions": {
+          "all_of": [
+            "high_risk_ai_deployment",
+            "third_party_ai_procurement"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Art. 29(2) of Viet Nam's Law on Artificial Intelligence (No. 134/2025/QH15, in force 1 March 2026), even when a high-risk AI system is managed, operated and utilized in compliance with regulations, if damages still occur, the deploying party is strictly liable to compensate aggrieved parties first, and may seek reimbursement from the provider, developer or relevant parties only subject to agreement between the parties (exemptions apply only for the aggrieved party's sole intentional fault or force majeure under Art. 29(3)).",
+        "non_negotiables": [
+          "Do not deploy a third-party high-risk AI system in Viet Nam without assessing the Art. 29(2) deployer-first strict compensation exposure and negotiating contractual reimbursement and indemnity allocation with the provider or developer."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: block execution of third-party high-risk AI agreements covering Viet Nam unless the contract includes explicit provider reimbursement and indemnity rights for Art. 29(2) strict deployer payouts and cooperation on technical dossiers.",
+          "balanced": "Negotiate explicit Art. 29(2) reimbursement clauses, incident-cooperation SLAs and appropriate liability caps (or civil liability insurance as encouraged by Art. 14(5)) proportionate to deployment risk."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "vn.ai-law.2025#art-29-2"
+          ],
+          "balanced": [
+            "vn.ai-law.2025#art-29-2"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "vn.ai-law.2025",
+          "anchor_ids": [
+            "art-29-2",
+            "art-3-4"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 29(2)-(3), Art. 3(4)"
+        }
+      ],
+      "counsel": {
+        "legal_contractual": [
+          {
+            "control_id": "comm.vn.ai-reimbursement-clause",
+            "control": "Include an explicit contractual reimbursement and indemnity clause entitling the deployer to recover statutory compensation paid under Viet Nam AI Law Art. 29(2) from the third-party AI provider or developer, paired with audit and incident-investigation cooperation.",
+            "waivable": true,
+            "roles": [
+              "counsel"
+            ],
+            "effort": "low",
+            "tiers": {
+              "startup": "Add a short Viet Nam Art. 29(2) reimbursement and model-defect indemnity rider to third-party AI vendor agreements.",
+              "growth": "Standardize AI procurement playbooks with Art. 29(2) reimbursement clauses, white-label role warranties (Art. 3(4)) and sub-24h incident notice SLAs.",
+              "enterprise": "Combine negotiated provider reimbursement rights, mandatory liability insurance schedules and vendor risk-tier gating in procurement workflows."
+            },
+            "evidence": [
+              "Executed AI supplier agreement or addendum containing Art. 29(2) reimbursement terms"
+            ]
+          }
+        ],
+        "organizational": [
+          {
+            "control_id": "comm.vn.deployer-liability-signoff",
+            "control": "Record legal and executive risk sign-off before deploying any third-party high-risk AI system in Viet Nam where supplier reimbursement is capped or excluded.",
+            "waivable": false,
+            "roles": [
+              "counsel",
+              "pm"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Signed commercial risk acceptance or reimbursement review memo"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "Strict first-line civil compensation liability on the deploying party even for compliant operation; upstream recovery depends on contract (Law 134/2025/QH15 Art. 29(2))",
+        "enforcement_priority": "emerging"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New commercial-domain record encoding Viet Nam AI Law Art. 29(2) deployer strict compensation and contractual reimbursement flow-down, verified against Government News translation."
+      },
+      "lifecycle": {
+        "volatility": "medium",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-06-18"
+      },
+      "uuid": "d7ed16d2-654c-553e-9e87-2beab3cbca3d",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
     "ets.sanctions-50pct-screening": {
       "id": "ets.sanctions-50pct-screening",
       "schema_version": "0.1",
@@ -1714,6 +3300,160 @@
         "next_review_due": "2027-12-18"
       },
       "uuid": "f79b3e78-6b81-5857-8f12-804f2d296375",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
+    },
+    "priv.cn-large-scale-network-data": {
+      "id": "priv.cn-large-scale-network-data",
+      "schema_version": "0.1",
+      "domain": "privacy",
+      "title": "Apply important-data security governance when processing personal information of 10 million or more individuals (China)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "CN"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "controller",
+          "processor"
+        ],
+        "conditions": {
+          "all_of": [
+            "personal_data_collection",
+            "network_data_processing"
+          ],
+          "none_of": [
+            "strictly_anonymized_dataset"
+          ]
+        },
+        "thresholds": [
+          {
+            "metric": "records_count",
+            "op": "gte",
+            "value": 10000000
+          }
+        ]
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "Under Art. 28 of China's Regulations on Network Data Security Management (State Council Decree No. 790, in force 1 January 2025), network data processors processing the personal information of 10,000,000 or more individuals must comply with Arts. 30 and 32 governing important-data processors: appointing a management-level network data security officer with direct regulatory reporting authority and a dedicated security organ for policies, monitoring, assessments and drills (Art. 30), and reporting disposal plans to provincial-or-higher authorities on M&A, dissolution or bankruptcy (Art. 32).",
+        "non_negotiables": [
+          "Designate a management-level network data security officer with direct authority to report to regulators and establish a dedicated network data security management organ (Art. 28 & Art. 30).",
+          "Report data disposal plans and recipient details to provincial-or-higher authorities before M&A, restructuring, dissolution or bankruptcy affecting data security (Art. 28 & Art. 32)."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: include annual risk assessment reporting (Art. 33) and security background checks on key personnel whenever approaching 10,000,000 China-linked individual records, and retain third-party/entrustment processing logs for at least 3 years (Art. 12).",
+          "balanced": "Implement Arts. 30 and 32 governance and M&A reporting immediately upon reaching 10,000,000 individuals' personal information, alongside baseline Decree No. 790 incident and 3-year entrustment logging duties (Arts. 10-12)."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "cn.network-data-security.2024#art-28",
+            "cn.network-data-security.2024#art-30",
+            "cn.network-data-security.2024#art-12"
+          ],
+          "balanced": [
+            "cn.network-data-security.2024#art-28",
+            "cn.network-data-security.2024#art-30",
+            "cn.network-data-security.2024#art-32"
+          ]
+        }
+      },
+      "grounded_in": [
+        {
+          "source_id": "cn.network-data-security.2024",
+          "anchor_ids": [
+            "art-2",
+            "art-10",
+            "art-11",
+            "art-12",
+            "art-28",
+            "art-30",
+            "art-32",
+            "art-57"
+          ],
+          "relation": "mandates",
+          "ref": "Art. 2, Art. 10, Art. 11, Art. 12, Art. 28, Art. 30, Art. 32, Art. 57"
+        }
+      ],
+      "counsel": {
+        "organizational": [
+          {
+            "control_id": "priv.cn.d790-officer-and-organ",
+            "control": "Appoint a management-level network data security officer with direct regulatory reporting authority and establish a dedicated security management organ running policies, risk monitoring, risk assessments, emergency drills and complaint handling (Arts. 28, 30).",
+            "waivable": false,
+            "roles": [
+              "dpo",
+              "security",
+              "counsel"
+            ],
+            "effort": "high",
+            "tiers": {
+              "startup": "Appoint an executive network data security lead and charter a cross-functional security committee with formal incident-drill records.",
+              "growth": "Establish a dedicated network data security management unit with documented annual risk assessments, drills and complaint-intake tracking.",
+              "enterprise": "Operate an audited China network data security governance office with management-level reporting, key-personnel vetting and M&A disposal procedures."
+            },
+            "evidence": [
+              "Management-level network data security officer appointment and security organ charter"
+            ]
+          },
+          {
+            "control_id": "priv.cn.d790-ma-disposal-reporting",
+            "control": "Embed a regulatory notification gate requiring provincial-or-higher authority reporting of data disposal plans and recipients on any merger, division, dissolution or bankruptcy affecting data security (Arts. 28, 32).",
+            "waivable": false,
+            "roles": [
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Corporate-transaction data disposal reporting SOP"
+            ]
+          }
+        ],
+        "technological": [
+          {
+            "control_id": "priv.cn.d790-3yr-entrustment-logs",
+            "control": "Retain tamper-evident logs of personal-information sharing and entrusted processing for at least 3 years (Art. 12) and maintain 24-hour escalation workflows for security vulnerabilities threatening national security or public interest (Art. 10).",
+            "waivable": false,
+            "roles": [
+              "engineer",
+              "security"
+            ],
+            "effort": "medium",
+            "evidence": [
+              "3-year sharing/entrustment processing log retention configuration"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "high",
+        "statutory_penalty_ceiling": "RMB 50,000-500,000 (escalating to RMB 500,000-2,000,000, business suspension or license revocation, plus RMB 50,000-200,000 on responsible individuals) under Decree No. 790 Art. 57",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding China State Council Decree No. 790 Art. 28 (10M+ individuals threshold) triggering Arts. 30 and 32 governance and Art. 57 penalties, verified against the authoritative Chinese text on gov.cn."
+      },
+      "lifecycle": {
+        "volatility": "medium",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-06-18"
+      },
+      "uuid": "78f97805-862e-552c-9470-ab96cee94627",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
@@ -2425,6 +4165,132 @@
         "ttl_status": "fresh",
         "policy_rule_hashes": {}
       }
+    },
+    "priv.kr-pipa-potential-breach-notice": {
+      "id": "priv.kr-pipa-potential-breach-notice",
+      "schema_version": "0.1",
+      "domain": "privacy",
+      "title": "Notify Korean data subjects of potential or confirmed breaches, including ransomware alteration and redress info (South Korea)",
+      "version": "0.1.0",
+      "status": "active",
+      "maturity": "beta",
+      "consensus": "evolving",
+      "applicability": {
+        "jurisdictions": [
+          "KR"
+        ],
+        "required_nexus": [
+          "corporate_establishment",
+          "customer_markets"
+        ],
+        "actor_roles": [
+          "controller",
+          "processor"
+        ],
+        "conditions": {
+          "all_of": [
+            "personal_data_collection"
+          ],
+          "any_of": [
+            "personal_data_breach_suspected",
+            "personal_data_breach_confirmed"
+          ]
+        }
+      },
+      "rule": {
+        "deontic": "obligation",
+        "summary": "As summarized in PIPC's official notice of the amended PIPA taking effect 11 September 2026, personal data processors must notify data subjects and report not only confirmed leaks but also potential or likely breaches, including ransomware-related forgery, alteration or damage to personal information, and must include redress information (damages and dispute-mediation remedies) in breach notices. Repeated or severe breaches carry punitive turnover sanctions up to 10% of annual turnover, with statutory mitigation for documented preventive privacy investments absent intent or gross negligence.",
+        "non_negotiables": [
+          "Trigger Korean breach triage and subject notification workflows when a personal data leak, forgery, alteration or ransomware damage is likely, without waiting for full forensic confirmation.",
+          "Include information on redress remedies (damages and personal information dispute mediation) in notifications to Korean data subjects."
+        ],
+        "interpretations": {
+          "conservative": "Open LGRC policy choice: issue Korean subject warning notices with statutory redress information and escalate to local Korean counsel within 72 hours of suspecting any personal data compromise or ransomware alteration.",
+          "balanced": "Follow PIPA statutory timelines and thresholds (verified against the authoritative Korean PIPA text with local counsel) for potential-breach warnings, regulator reporting and CPO-led incident response."
+        },
+        "interpretations_grounding": {
+          "conservative": [
+            "kr.pipc-pipa-amendment.2026#potential-breach-notice",
+            "kr.pipc-pipa-amendment.2026#punitive-penalties-10pct"
+          ],
+          "balanced": [
+            "kr.pipc-pipa-amendment.2026#potential-breach-notice"
+          ]
+        },
+        "escalate_when_applicable": true
+      },
+      "grounded_in": [
+        {
+          "source_id": "kr.pipc-pipa-amendment.2026",
+          "anchor_ids": [
+            "potential-breach-notice",
+            "punitive-penalties-10pct"
+          ],
+          "relation": "mandates",
+          "ref": "Section 2 (Notification system for potential data breaches and redress info), Section 1 (Punitive penalties and preventive-investment incentives)"
+        }
+      ],
+      "counsel": {
+        "organizational": [
+          {
+            "control_id": "priv.kr.potential-breach-playbook",
+            "control": "Include suspected/potential personal data leaks and ransomware alteration or damage as explicit hour-zero incident triage triggers with pre-drafted Korean redress and dispute-mediation notice templates.",
+            "waivable": false,
+            "roles": [
+              "security",
+              "dpo",
+              "counsel"
+            ],
+            "effort": "medium",
+            "tiers": {
+              "startup": "Maintain a Korean breach-notice template containing redress and dispute-mediation language and escalate suspected leaks to counsel immediately.",
+              "growth": "Integrate suspected-breach and ransomware-alteration flags into SecOps incident intake with CPO involvement.",
+              "enterprise": "Run quarterly multi-jurisdiction breach drills reconciling Korean potential-breach warnings with EU and global filings, and maintain documented preventive privacy budgets."
+            },
+            "evidence": [
+              "Incident response playbook covering suspected breaches and Korean redress notice template"
+            ]
+          }
+        ],
+        "legal_contractual": [
+          {
+            "control_id": "priv.kr.vendor-potential-leak-sla",
+            "control": "Require cloud and software processors handling Korean personal data to report suspected or likely breaches and ransomware alteration immediately rather than waiting for forensic confirmation.",
+            "waivable": true,
+            "roles": [
+              "counsel"
+            ],
+            "effort": "low",
+            "evidence": [
+              "Executed DPA incident-notification addendum covering suspected breaches and ransomware alteration"
+            ]
+          }
+        ]
+      },
+      "risk_profile": {
+        "severity": "critical",
+        "statutory_penalty_ceiling": "Up to 10% of annual turnover for repeated or severe breaches (amended PIPA, eff. 2026-09-11; per PIPC notice, verify authoritative Korean text)",
+        "enforcement_priority": "active_enforcement"
+      },
+      "provenance": {
+        "ai_assisted": true,
+        "changelog_summary": "New record encoding amended South Korea PIPA potential-breach notice, ransomware alteration scope and 10% punitive ceiling, grounded in PIPC's official English notice pending Korean statutory anchor verification."
+      },
+      "lifecycle": {
+        "volatility": "high",
+        "last_verified": "2026-12-20",
+        "maintainers": [
+          "@royazr"
+        ],
+        "next_review_due": "2027-03-20"
+      },
+      "uuid": "dff0a420-8cf7-5c0a-a9fe-b8b3429a4d2f",
+      "_compiled": {
+        "pragmatic_capped_at_balanced": true,
+        "settled_interpretations_hydrated": false,
+        "ttl_status": "fresh",
+        "policy_rule_hashes": {}
+      }
     }
   },
   "conflicts": {
@@ -2655,6 +4521,56 @@
     }
   },
   "eval_results": [
+    {
+      "id": "eval.cn-10m-processor-and-vn-rebranding",
+      "matched_principles": [
+        "ai.vn-classification-and-marking",
+        "priv.cn-large-scale-network-data"
+      ],
+      "unknown_threshold_principles": {},
+      "unknown_nexus_principles": {},
+      "matched_conflicts": [],
+      "matched_resolution_modes": [],
+      "waived_controls": [],
+      "escalation_required": false
+    },
+    {
+      "id": "eval.eu-ai-art50-transparency",
+      "matched_principles": [
+        "ai.eu-synthetic-content-marking",
+        "ai.eu-transparency-disclosure"
+      ],
+      "unknown_threshold_principles": {},
+      "unknown_nexus_principles": {},
+      "matched_conflicts": [],
+      "matched_resolution_modes": [],
+      "waived_controls": [],
+      "escalation_required": false
+    },
+    {
+      "id": "eval.global-ai-launch-eu-kr-vn-cn",
+      "matched_principles": [
+        "ai.cn-synthetic-content-labeling",
+        "ai.eu-synthetic-content-marking",
+        "ai.eu-transparency-disclosure",
+        "ai.kr-high-impact-governance",
+        "ai.kr-transparency-and-labeling",
+        "ai.vn-classification-and-marking",
+        "comm.vn-ai-deployer-reimbursement",
+        "priv.data-minimization",
+        "priv.kr-pipa-potential-breach-notice"
+      ],
+      "unknown_threshold_principles": {
+        "priv.cn-large-scale-network-data": [
+          "records_count"
+        ]
+      },
+      "unknown_nexus_principles": {},
+      "matched_conflicts": [],
+      "matched_resolution_modes": [],
+      "waived_controls": [],
+      "escalation_required": true
+    },
     {
       "id": "eval.missing-nexus-is-undetermined",
       "matched_principles": [],

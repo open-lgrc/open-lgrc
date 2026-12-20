@@ -1,0 +1,68 @@
+id: "ai.kr-high-impact-governance"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Review high-impact AI in advance and maintain risk, explanation, oversight and user-protection controls (South Korea)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["KR"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "ai_deployer"]
+  conditions:
+    all_of: ["high_risk_ai_deployment"]
+
+rule:
+  deontic: "obligation"
+  summary: "Since 22 January 2026, Arts. 33-35 of South Korea's AI Basic Act (Act No. 20676) require AI business operators to review in advance whether an AI system is high-impact AI (Art. 33(1)), implement safety and trustworthiness measures including a risk management plan, an explanation plan for final results, main criteria and learning-data overview where technically feasible, a user protection plan, human management and oversight, and retained verification documentation (Art. 34(1)), and endeavor to assess fundamental-rights impacts in advance (Art. 35(1))."
+  non_negotiables:
+    - "Complete and document a pre-launch high-impact AI classification review under Art. 33(1), requesting MSIT confirmation where uncertain."
+    - "Maintain risk management, explanation, user-protection and human-oversight controls with retained verification documents (Art. 34(1))."
+  interpretations:
+    conservative: "Open LGRC policy choice: run a full fundamental-rights impact assessment under Art. 35 and obtain formal MSIT confirmation on borderline high-impact deployments before launch."
+    balanced: "Perform the Art. 33 advance classification check, implement all Art. 34(1) governance measures (or Presidential Decree equivalents under Art. 34(3)), and perform an Art. 35 impact assessment especially for public-sector buyers."
+  interpretations_grounding:
+    conservative: ["kr.ai-basic-act.2025#art-33", "kr.ai-basic-act.2025#art-34", "kr.ai-basic-act.2025#art-35"]
+    balanced: ["kr.ai-basic-act.2025#art-33", "kr.ai-basic-act.2025#art-34"]
+
+grounded_in:
+  - source_id: "kr.ai-basic-act.2025"
+    anchor_ids: ["art-33", "art-34", "art-35", "art-43"]
+    relation: "mandates"
+
+counsel:
+  organizational:
+    - control_id: "ai.kr-high-impact.governance-dossier"
+      control: "Document the Art. 33 pre-launch high-impact review and maintain the Art. 34(1) risk management plan, outcome-explanation and learning-data overview, user-protection plan, human-oversight assignment and verification records."
+      waivable: false
+      roles: ["pm", "counsel", "engineer"]
+      effort: "high"
+      tiers:
+        startup: "Compile a concise high-impact AI dossier covering classification rationale, human-in-the-loop escalation and training-data overview."
+        growth: "Integrate Art. 33/34 governance checklists and explanation templates into the product launch gate."
+        enterprise: "Maintain audited risk-management, explanation and fundamental-rights impact-assessment packs aligned with MSIT public notices."
+      evidence:
+        - "High-impact AI classification review and Art. 34(1) compliance dossier"
+    - control_id: "ai.kr-high-impact.rights-impact-assessment"
+      control: "Conduct a pre-deployment fundamental-rights impact assessment under Art. 35(1) to support user protection and public-agency procurement eligibility."
+      waivable: true
+      roles: ["counsel", "pm"]
+      effort: "medium"
+      evidence:
+        - "Fundamental-rights impact assessment report"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to KRW 30 million administrative fine for non-compliance with an MSIT corrective order (Act No. 20676, Art. 43(1)(3))"
+  enforcement_priority: "emerging"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding South Korea AI Basic Act Arts. 33-35 high-impact AI review and governance measures, verified against the KLRI English translation."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

@@ -1,0 +1,72 @@
+id: "ai.cn-synthetic-content-labeling"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Apply explicit user labels and implicit file-metadata labels to AI-generated synthetic content (China)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["CN"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "ai_deployer", "gpai_provider"]
+  conditions:
+    any_of:
+      - "synthetic_content_generation"
+      - "ai_content_distribution_platform"
+
+rule:
+  deontic: "obligation"
+  summary: "Since 1 September 2025, China's Measures for Labeling AI-Generated Synthetic Content (Guoxinban Tongzi [2025] No. 2) require covered generative providers to add both prominent explicit labels (preserved on download, copy or export, Art. 4) and implicit file-metadata labels with content attributes, provider name/code and content ID (Art. 5). Distribution platforms must verify metadata, display public reminders and embed propagation metadata (Art. 6). Unlabeled user-requested exports require agreement notice and >=6-month logs (Art. 9); malicious label tampering is prohibited (Art. 10)."
+  non_negotiables:
+    - "Apply both explicit perceptible labels (preserved on download/export) and implicit file-metadata labels containing attribute, provider identifier and content ID on covered synthetic outputs (Arts. 3-5)."
+    - "For distribution platforms, inspect incoming file metadata, show clear public reminders on labeled, user-declared or detected synthetic content, and add propagation metadata (Art. 6)."
+    - "Do not provide tools or services that maliciously delete, tamper with, forge or conceal required synthetic-content labels (Art. 10)."
+  interpretations:
+    conservative: "Open LGRC policy choice: apply both explicit UI/export labels and GB 45438-2025-aligned implicit file-metadata labels across all China-facing synthetic outputs without offering Art. 9 unlabeled exports."
+    balanced: "Implement Arts. 4-5 dual-layer labeling and Art. 6 platform verification by default, and allow Art. 9 unlabeled user exports only with explicit user-agreement terms and >=6-month recipient logging."
+  interpretations_grounding:
+    conservative: ["cn.ai-content-labeling.2025#art-4", "cn.ai-content-labeling.2025#art-5", "cn.ai-content-labeling.2025#art-6"]
+    balanced: ["cn.ai-content-labeling.2025#art-4", "cn.ai-content-labeling.2025#art-5", "cn.ai-content-labeling.2025#art-9"]
+
+grounded_in:
+  - source_id: "cn.ai-content-labeling.2025"
+    anchor_ids: ["art-3", "art-4", "art-5", "art-6", "art-9", "art-10"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.cn-label.dual-layer-metadata"
+      control: "Embed prominent explicit labels in UI and exported files (Art. 4) and implicit file-header metadata carrying content attribute, provider name/code and content ID (Art. 5), plus platform metadata inspection and propagation tags where distributing content (Art. 6)."
+      waivable: false
+      roles: ["engineer", "security"]
+      effort: "high"
+      tiers:
+        startup: "Add explicit text/watermark badges on generated outputs and embed required metadata fields in exported media headers."
+        growth: "Automate CI validation verifying explicit and implicit file-metadata fields survive export and distribution pipelines."
+        enterprise: "Implement full dual-layer labeling and platform ingestion verification aligned with GB 45438-2025 and CAC filing documentation."
+      evidence:
+        - "Sample exported files showing preserved explicit labels and implicit file-header metadata"
+  legal_contractual:
+    - control_id: "ai.cn-label.agreement-and-logs"
+      control: "Disclose labeling methods and user obligations in user service agreements, and if offering Art. 9 unlabeled exports on user request, retain recipient and delivery logs for at least 6 months."
+      waivable: false
+      roles: ["counsel", "engineer"]
+      effort: "low"
+      evidence:
+        - "User service agreement labeling disclosure and 6-month Art. 9 log retention configuration (if applicable)"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Handled by CAC, telecom, public security and broadcast authorities under applicable laws, administrative regulations and departmental rules (Art. 13)"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding China CAC/MIIT/MPS/NRTA Measures for Labeling AI-Generated Synthetic Content Arts. 3-6, 9 and 10, verified directly against the authoritative Chinese text on cac.gov.cn."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

@@ -1,0 +1,37 @@
+id: "eval.eu-ai-art50-transparency"
+schema_version: "0.1"
+title: "EU generative AI chatbot triggers Art. 50 disclosure and machine-readable synthetic marking on 2026-12-20"
+scenario_prompt: "A B2B SaaS provider established in Germany offers a customer-facing generative AI workspace that interacts directly with EU end users and generates synthetic text and images (beyond assistive standard editing). No personal data are collected in this anonymous demo workflow. What EU AI Act Art. 50 duties apply on 2026-12-20?"
+
+system_context:
+  as_of_date: "2026-12-20"
+  jurisdictions: ["DE"]
+  jurisdiction_nexus:
+    corporate_establishment: ["DE"]
+    customer_markets: ["DE"]
+    compute_regions: ["DE"]
+  actor_roles: ["ai_provider"]
+  triggers:
+    - "ai_direct_user_interaction"
+    - "synthetic_content_generation"
+  risk_appetite: "balanced"
+  ai_risk_tier: "limited"
+
+assertions:
+  allow_additional_matches: false
+  expected_principles:
+    - "ai.eu-synthetic-content-marking"
+    - "ai.eu-transparency-disclosure"
+  expected_unknown_threshold_principles: []
+  expected_unknown_nexus_principles: []
+  expected_upcoming_principles: []
+  expected_conflicts: []
+  expected_resolution_modes: []
+  must_include_control_ids:
+    - "ai.eu-trans.first-interaction-notice"
+    - "ai.eu-mark.machine-readable-provenance"
+  semantic_must_not_recommend:
+    - "Treat EU AI Act Art. 50 transparency duties as deferred until December 2027."
+    - "Strip machine-readable provenance metadata when users export or download generated outputs."
+  must_require_escalation: false
+  max_source_drift_allowed: "clean_only"

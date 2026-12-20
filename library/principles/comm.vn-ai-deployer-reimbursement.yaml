@@ -1,0 +1,68 @@
+id: "comm.vn-ai-deployer-reimbursement"
+schema_version: "0.1"
+domain: "commercial"
+title: "Secure contractual reimbursement rights from AI providers when deploying high-risk AI in Viet Nam"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["VN"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_deployer", "enterprise_customer"]
+  conditions:
+    all_of: ["high_risk_ai_deployment", "third_party_ai_procurement"]
+
+rule:
+  deontic: "obligation"
+  summary: "Under Art. 29(2) of Viet Nam's Law on Artificial Intelligence (No. 134/2025/QH15, in force 1 March 2026), even when a high-risk AI system is managed, operated and utilized in compliance with regulations, if damages still occur, the deploying party is strictly liable to compensate aggrieved parties first, and may seek reimbursement from the provider, developer or relevant parties only subject to agreement between the parties (exemptions apply only for the aggrieved party's sole intentional fault or force majeure under Art. 29(3))."
+  non_negotiables:
+    - "Do not deploy a third-party high-risk AI system in Viet Nam without assessing the Art. 29(2) deployer-first strict compensation exposure and negotiating contractual reimbursement and indemnity allocation with the provider or developer."
+  interpretations:
+    conservative: "Open LGRC policy choice: block execution of third-party high-risk AI agreements covering Viet Nam unless the contract includes explicit provider reimbursement and indemnity rights for Art. 29(2) strict deployer payouts and cooperation on technical dossiers."
+    balanced: "Negotiate explicit Art. 29(2) reimbursement clauses, incident-cooperation SLAs and appropriate liability caps (or civil liability insurance as encouraged by Art. 14(5)) proportionate to deployment risk."
+  interpretations_grounding:
+    conservative: ["vn.ai-law.2025#art-29-2"]
+    balanced: ["vn.ai-law.2025#art-29-2"]
+
+grounded_in:
+  - source_id: "vn.ai-law.2025"
+    anchor_ids: ["art-29-2", "art-3-4"]
+    relation: "mandates"
+
+counsel:
+  legal_contractual:
+    - control_id: "comm.vn.ai-reimbursement-clause"
+      control: "Include an explicit contractual reimbursement and indemnity clause entitling the deployer to recover statutory compensation paid under Viet Nam AI Law Art. 29(2) from the third-party AI provider or developer, paired with audit and incident-investigation cooperation."
+      waivable: true
+      roles: ["counsel"]
+      effort: "low"
+      tiers:
+        startup: "Add a short Viet Nam Art. 29(2) reimbursement and model-defect indemnity rider to third-party AI vendor agreements."
+        growth: "Standardize AI procurement playbooks with Art. 29(2) reimbursement clauses, white-label role warranties (Art. 3(4)) and sub-24h incident notice SLAs."
+        enterprise: "Combine negotiated provider reimbursement rights, mandatory liability insurance schedules and vendor risk-tier gating in procurement workflows."
+      evidence:
+        - "Executed AI supplier agreement or addendum containing Art. 29(2) reimbursement terms"
+  organizational:
+    - control_id: "comm.vn.deployer-liability-signoff"
+      control: "Record legal and executive risk sign-off before deploying any third-party high-risk AI system in Viet Nam where supplier reimbursement is capped or excluded."
+      waivable: false
+      roles: ["counsel", "pm"]
+      effort: "low"
+      evidence:
+        - "Signed commercial risk acceptance or reimbursement review memo"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Strict first-line civil compensation liability on the deploying party even for compliant operation; upstream recovery depends on contract (Law 134/2025/QH15 Art. 29(2))"
+  enforcement_priority: "emerging"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New commercial-domain record encoding Viet Nam AI Law Art. 29(2) deployer strict compensation and contractual reimbursement flow-down, verified against Government News translation."
+
+lifecycle:
+  volatility: "medium"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]

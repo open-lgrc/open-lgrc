@@ -1,0 +1,72 @@
+id: "ai.eu-transparency-disclosure"
+schema_version: "0.1"
+domain: "ai-governance"
+title: "Disclose direct AI interactions, emotion or biometric categorisation, and deepfake or public-interest AI content (EU)"
+version: "0.1.0"
+status: "active"
+maturity: "beta"
+consensus: "evolving"
+
+applicability:
+  jurisdictions: ["EU"]
+  required_nexus: ["corporate_establishment", "customer_markets"]
+  actor_roles: ["ai_provider", "ai_deployer", "gpai_provider"]
+  conditions:
+    any_of:
+      - "ai_direct_user_interaction"
+      - "emotion_or_biometric_categorisation"
+      - "deepfake_or_public_interest_ai_content"
+
+rule:
+  deontic: "obligation"
+  summary: "Since 2 August 2026, EU AI Act Art. 50 requires providers of AI systems intended to interact directly with natural persons to inform them unless obvious (Art. 50(1)), deployers of emotion recognition or biometric categorisation systems to inform exposed persons (Art. 50(3)), and deployers of deepfakes or public-interest AI text to disclose artificial generation or manipulation, subject to criminal-law, artistic and human-editorial exceptions (Art. 50(4)). Notices must be clear, distinguishable and accessible at the latest at first interaction or exposure (Art. 50(5))."
+  non_negotiables:
+    - "Provide required Art. 50(1), (3) and (4) notices clearly, distinguishably and accessibly at the latest at first interaction or exposure (Art. 50(5))."
+    - "Do not treat Art. 50(4) human-editorial or artistic exceptions as removing Art. 50(1) direct-interaction notice or GDPR obligations."
+  interpretations:
+    conservative: "Open LGRC policy choice: display persistent, accessible AI disclosure banners on every human-facing AI surface, emotion/biometric module and synthetic publication without relying on the 'obvious from context' carve-out."
+    balanced: "Provide clear first-interaction notices where AI interaction is not obvious to a reasonably observant user, disclose all emotion/biometric systems and deepfakes, and document any Art. 50(4) human-editorial responsibility."
+  interpretations_grounding:
+    conservative: ["eu.ai-act.2024#art-50-1", "eu.ai-act.2024#art-50-5"]
+    balanced: ["eu.ai-act.2024#art-50-1", "eu.ai-act.2024#art-50-3", "eu.ai-act.2024#art-50-4", "eu.ai-act.2024#art-50-5"]
+
+grounded_in:
+  - source_id: "eu.ai-act.2024"
+    anchor_ids: ["art-50-1", "art-50-3", "art-50-4", "art-50-5", "art-99-4"]
+    relation: "mandates"
+
+counsel:
+  technological:
+    - control_id: "ai.eu-trans.first-interaction-notice"
+      control: "Render a clear, distinguishable and accessible AI disclosure notice at or before the user's first interaction or exposure across web, mobile, voice and API surfaces (Art. 50(1), (3)-(5))."
+      waivable: false
+      roles: ["engineer", "pm"]
+      effort: "low"
+      tiers:
+        startup: "Add a standard accessible AI disclosure header to every chatbot, voice agent and synthetic-media surface."
+        growth: "Enforce shared UI disclosure components in the design system with WCAG accessibility checks in CI."
+        enterprise: "Centralize localized, accessible AI disclosure banners across all channels with telemetry confirming delivery at first exposure."
+      evidence:
+        - "UI screenshots and accessibility test report for first-interaction AI notices"
+  organizational:
+    - control_id: "ai.eu-trans.exception-review"
+      control: "Document and approve any reliance on Art. 50(1) obviousness or Art. 50(4) artistic or human-editorial-responsibility exceptions before launch."
+      waivable: false
+      roles: ["counsel", "pm"]
+      effort: "low"
+      evidence:
+        - "Signed Art. 50 exception rationale and editorial-responsibility record"
+
+risk_profile:
+  severity: "high"
+  statutory_penalty_ceiling: "Up to EUR 15M or 3% of worldwide annual turnover, whichever is higher; for SMEs and SMCs, whichever is lower (EU AI Act Art. 99(4)(g), (6), (6a))"
+  enforcement_priority: "active_enforcement"
+
+provenance:
+  ai_assisted: true
+  changelog_summary: "New record encoding EU AI Act Art. 50(1), (3), (4) and (5) user-facing transparency duties, verified against consolidated text 02024R1689-20260727."
+
+lifecycle:
+  volatility: "high"
+  last_verified: "2026-12-20"
+  maintainers: ["@royazr"]
