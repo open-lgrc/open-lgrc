@@ -65,11 +65,12 @@ anchors:
     amended_by: "Data (Use and Access) Act 2025, s.71 & Sch. 5 (SI 2026/82, reg. 2(d), (z7))"
 status: "amended"
 watch_feed:
-  feed_type: "manual"
-  url: "https://www.legislation.gov.uk/eur/2016/679/article/5"
+  feed_type: "eli_atom"
+  url: "https://www.legislation.gov.uk/changes/affected/eur/2016/679/data.feed"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:e1a18b6d7330e148d4ae1146e10a1827a03c0be541859acc3db8b3604034d5ce"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

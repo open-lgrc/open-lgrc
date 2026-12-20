@@ -30,11 +30,12 @@ anchors:
     effective_date: "2026-07-27"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
-  url: "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng"
+  feed_type: "api"
+  url: "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232026R1744%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:c0b079a0aa85b13823d00376e359b2b791c3e5f943cc8e5186e25d0bfe75733f"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

@@ -16,11 +16,12 @@ anchors:
 status: "superseded"
 superseded_by: "nist.privacy.1.1"
 watch_feed:
-  feed_type: "manual"
-  url: "https://www.nist.gov/privacy-framework"
+  feed_type: "pdf_sha256"
+  url: "https://www.nist.gov/system/files/documents/2020/01/16/NIST%20Privacy%20Framework_V1.0.pdf"
   check_cadence_days: 90
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:184cd2462d30ead5e516ba555293bb7ba989608bb07f1592941d8e2259b447b5"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-18"

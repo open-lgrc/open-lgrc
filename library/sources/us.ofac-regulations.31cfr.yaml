@@ -34,11 +34,12 @@ anchors:
     effective_date: "2026-09-25"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
-  url: "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-V"
+  feed_type: "api"
+  url: "https://www.ecfr.gov/api/versioner/v1/versions/title-31.json?part=505"
   check_cadence_days: 30
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:a2d506229bd09ffa25a2604bc49dd97f29f59e01321dc7d31da41eac0dbab261"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

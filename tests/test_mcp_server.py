@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -554,7 +555,8 @@ def test_an_evaluation_after_the_graphs_reference_date_says_so(tools):
     result = tools.evaluate_context(context, "hr-screening-ai")
     days = (dt.date(2030, 1, 1) - REF_DATE).days
     gap = [note for note in result["notes"] if "reference date" in note]
-    assert len(gap) == 1 and gap[0].startswith(f"The evaluation date 2030-01-01 is {days} days after the graph's reference date 2026-12-18.")
+    expected_prefix = f"The evaluation date 2030-01-01 is {days} days after the graph's reference date {REF_DATE.isoformat()}."
+    assert len(gap) == 1 and gap[0].startswith(expected_prefix)
     assert (
         "principle ai.special-category-bias-detection: review was due on 2027-03-18; re-verify before relying on it"
         in result["evaluation"]["review_warnings"]
@@ -1595,6 +1597,8 @@ def test_setup_refuses_a_graph_with_nan_or_infinity(tmp_path):
     text = GRAPH.read_text(encoding="utf-8")
     for constant in ("NaN", "Infinity"):
         path = tmp_path / f"{constant}.json"
-        path.write_text(text.replace('"reference_date": "2026-12-18"', f'"reference_date": "2026-12-18", "x": {constant}', 1), encoding="utf-8")
+        mutated = re.sub(r'("reference_date":\s*"[^"]+")', rf'\1, "x": {constant}', text, count=1)
+        assert mutated != text
+        path.write_text(mutated, encoding="utf-8")
         with pytest.raises(ServerSetupError, match=f"is not a valid compiled graph: {constant} is not a JSON number"):
             load_tools(path, schemas_dir=ROOT / "schemas")

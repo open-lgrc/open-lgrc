@@ -449,11 +449,12 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://eur-lex.europa.eu/eli/reg/2026/1744/oj/eng",
+        "feed_type": "api",
+        "url": "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232026R1744%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:c0b079a0aa85b13823d00376e359b2b791c3e5f943cc8e5186e25d0bfe75733f"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -599,11 +600,12 @@
       ],
       "status": "amended",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/2026-07-27/eng",
+        "feed_type": "api",
+        "url": "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232024R1689%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx",
         "check_cadence_days": 30,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:903ef1202e408dafcdd5cf50032ad0c1de9288f731f8d9a908feeac40bbf85d2"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -687,11 +689,12 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng",
+        "feed_type": "api",
+        "url": "https://publications.europa.eu/webapi/rdf/sparql?format=application%2Fsparql-results%2Bjson&query=PREFIX+c%3A%3Chttp%3A%2F%2Fpublications.europa.eu%2Fontology%2Fcdm%23%3E+SELECT+%3Fe+%3Fx+%3Fd+WHERE%7B%3Fb+c%3Aresource_legal_id_celex+%2232016R0679%22%5E%5E%3Chttp%3A%2F%2Fwww.w3.org%2F2001%2FXMLSchema%23string%3E%3Bc%3Aresource_legal_eli+%3Fe.OPTIONAL%7B%3Fw+c%3Aresource_legal_amends_resource_legal+%3Fb%3Bc%3Aresource_legal_id_celex+%3Fx%3Bc%3Awork_date_document+%3Fd%7D%7DORDER+BY+%3Fx",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:20d16d9d6a851d5e838cc61d13f9211c8d939999a8a591b3008136977ee96a5c"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -890,11 +893,12 @@
       ],
       "status": "amended",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://main.knesset.gov.il/apps/legislation/main/laws/2000234",
+        "feed_type": "api",
+        "url": "https://knesset.gov.il/Odata/ParliamentInfo.svc/KNS_IsraelLaw(2000234)?$select=IsraelLawID,Name,LatestPublicationDate,LawValidityDesc&$format=json",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:b6b2af822f14a6aafa7f038e8b37408390a92232b48b7350f3c9ff13d3160f4a"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -930,11 +934,12 @@
       "status": "superseded",
       "superseded_by": "nist.privacy.1.1",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://www.nist.gov/privacy-framework",
+        "feed_type": "pdf_sha256",
+        "url": "https://www.nist.gov/system/files/documents/2020/01/16/NIST%20Privacy%20Framework_V1.0.pdf",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:184cd2462d30ead5e516ba555293bb7ba989608bb07f1592941d8e2259b447b5"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -977,11 +982,13 @@
       ],
       "status": "current",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://csrc.nist.gov/pubs/cswp/40/nist-privacy-framework-11/final",
+        "selector": "#body-section",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:4067231c2a2d2b04f7cf5d377c53852605a96181689ca65888f9296cdc94af52"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1089,11 +1096,12 @@
       ],
       "status": "amended",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://www.legislation.gov.uk/eur/2016/679/article/5",
+        "feed_type": "eli_atom",
+        "url": "https://www.legislation.gov.uk/changes/affected/eur/2016/679/data.feed",
         "check_cadence_days": 90,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:e1a18b6d7330e148d4ae1146e10a1827a03c0be541859acc3db8b3604034d5ce"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1135,11 +1143,12 @@
       ],
       "status": "current",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://ofac.treasury.gov/faqs/topic/1521",
+        "feed_type": "pdf_sha256",
+        "url": "https://ofac.treasury.gov/media/6186/download?inline=",
         "check_cadence_days": 30,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:7c8e047151bb9ca8695655bd145acc65ab36ed54d1f13b915ee6f1f72e62e877"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1206,11 +1215,12 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
-        "url": "https://www.ecfr.gov/current/title-31/subtitle-B/chapter-V",
+        "feed_type": "api",
+        "url": "https://www.ecfr.gov/api/versioner/v1/versions/title-31.json?part=505",
         "check_cadence_days": 30,
-        "last_checked": "2026-12-18",
-        "watch_status": "ok"
+        "last_checked": "2026-12-20",
+        "watch_status": "ok",
+        "content_hash": "sha256:a2d506229bd09ffa25a2604bc49dd97f29f59e01321dc7d31da41eac0dbab261"
       },
       "verification": {
         "verified_by": "@royazr",

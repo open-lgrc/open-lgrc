@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import shutil
 from pathlib import Path
 
@@ -11,7 +12,10 @@ from open_lgrc.compiler import compile_workspace
 from open_lgrc.constants import Layout
 
 ROOT = Path(__file__).resolve().parent.parent
-REF_DATE = dt.date(2026, 12, 18)
+_GRAPH_PATH = ROOT / Layout.DIST_GRAPH
+REF_DATE = (
+    dt.date.fromisoformat(json.loads(_GRAPH_PATH.read_text(encoding="utf-8"))["reference_date"]) if _GRAPH_PATH.is_file() else dt.date(2026, 12, 20)
+)
 
 
 def read_yaml(path: Path):

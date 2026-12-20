@@ -20,11 +20,12 @@ anchors:
     effective_date: "2014-08-13"
 status: "current"
 watch_feed:
-  feed_type: "manual"
-  url: "https://ofac.treasury.gov/faqs/topic/1521"
+  feed_type: "pdf_sha256"
+  url: "https://ofac.treasury.gov/media/6186/download?inline="
   check_cadence_days: 30
-  last_checked: "2026-12-18"
+  last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:7c8e047151bb9ca8695655bd145acc65ab36ed54d1f13b915ee6f1f72e62e877"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-18"
