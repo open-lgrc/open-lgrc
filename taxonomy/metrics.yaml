@@ -15,7 +15,7 @@ metrics:
     domain: "commercial"
     unit: "count"
     minimum: 0
-    description: "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 business users."
+    description: "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 yearly active business users."
   - id: "training_flops"
     domain: "ai-governance"
     unit: "flops"

@@ -21,7 +21,7 @@ phased_dates:
   - date: "2018-07-20"
     milestone: "Applies in Iceland, Liechtenstein and Norway (EEA Joint Committee Decision 154/2018)"
   - date: "2026-12-16"
-    milestone: "Omnibus IV regulation of this date (procedure 2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1) and 42(1) once in force, 20 days after OJ publication, still unconfirmed on 2026-12-18"
+    milestone: "Omnibus IV (2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1), 42(1) 20 days after OJ publication; still unpublished in CELLAR/OJ on 2026-12-20"
 anchors:
   - anchor_id: "art-5-1-b"
     ref: "Art. 5(1)(b)"
@@ -52,5 +52,5 @@ watch_feed:
   watch_status: "ok"
 verification:
   verified_by: "@royazr"
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-20"
   method: "ai_assisted_draft"

@@ -1,7 +1,7 @@
 {
   "schema_version": "0.1",
-  "reference_date": "2026-12-18",
-  "compiled_at": "2026-12-18T00:00:00+00:00",
+  "reference_date": "2026-12-20",
+  "compiled_at": "2026-12-20T00:00:00+00:00",
   "counts": {
     "sources": 10,
     "principles": 7,
@@ -347,7 +347,7 @@
         "domain": "commercial",
         "unit": "count",
         "minimum": 0,
-        "description": "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 business users."
+        "description": "Average monthly active recipients or end users in the EU: DSA Art. 33(1) designation at 45 million or more; DMA Art. 3(2)(b) presumption at 45 million monthly active end users and 10,000 yearly active business users."
       },
       {
         "id": "training_flops",
@@ -437,8 +437,14 @@
       "anchors": [
         {
           "anchor_id": "recitals-art-4a",
-          "ref": "Recitals on Article 4a",
-          "summary": "The recitals present Article 4a of the AI Act as the Union-law basis relevant to GDPR Art. 9(2)(g) (substantial public interest) for processing special categories of personal data to detect and correct bias, and point to 2026-08-02 as the date from which it applies."
+          "ref": "Recital (9)",
+          "summary": "Recital (9) presents Article 4a as extending the substantial-public-interest legal basis under GDPR Art. 9(2)(g) to deployers of high-risk systems and providers/deployers of other systems and models, and states that Article 4a should apply from the date of entry into application of Regulation (EU) 2024/1689 (2026-08-02)."
+        },
+        {
+          "anchor_id": "art-4",
+          "ref": "Article 4",
+          "summary": "Regulation (EU) 2026/1744 enters into force on the third day following its publication in the Official Journal of the European Union (published 24 July 2026; in force 27 July 2026).",
+          "effective_date": "2026-07-27"
         }
       ],
       "status": "in_force",
@@ -451,7 +457,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-18",
+        "verified_at": "2026-12-20",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -490,7 +496,7 @@
         },
         {
           "date": "2026-07-27",
-          "milestone": "Regulation (EU) 2026/1744 enters into force; Arts 102 to 110 apply. Art. 4a applies from this date on the operative reading; the recitals point to 2026-08-02"
+          "milestone": "Regulation (EU) 2026/1744 enters into force (Art. 4); Arts 102-110 apply; Art. 4a (Chapter I) applies on operative reading (Recital 9 points to 2026-08-02)"
         },
         {
           "date": "2026-08-02",
@@ -525,18 +531,18 @@
         {
           "anchor_id": "art-4a-1",
           "ref": "Art. 4a(1)",
-          "summary": "Providers of high-risk AI systems may exceptionally process special categories of personal data to the extent strictly necessary for bias detection and correction under Art. 10(2)(f)-(g), only if all conditions (a) to (f) are met. Inserted by Regulation (EU) 2026/1744; applies from 2026-07-27 on the operative reading, while the recitals point to 2026-08-02.",
+          "summary": "Providers of high-risk AI systems may exceptionally process special categories of personal data where strictly necessary for bias detection and correction under Art. 10(2)(f)-(g) if all conditions (a)-(f) are met. Inserted in Chapter I by Reg. (EU) 2026/1744 Art. 1(6); applies from 2026-07-27 under Art. 4 and Art. 113(3)(a), while Recital (9) points to 2026-08-02.",
           "effective_date": "2026-07-27",
           "last_amended_date": "2026-07-27",
-          "amended_by": "Regulation (EU) 2026/1744, which inserted Article 4a"
+          "amended_by": "Regulation (EU) 2026/1744, Art. 1(6), which inserted Article 4a"
         },
         {
           "anchor_id": "art-4a-2",
           "ref": "Art. 4a(2)",
-          "summary": "Providers and deployers of other AI systems and models, and deployers of high-risk systems, may exceptionally process special categories of personal data where strictly necessary to detect and correct biases likely to harm health, safety or fundamental rights or cause prohibited discrimination, under all paragraph 1 conditions. It creates no duty. Applies from 2026-07-27 (recitals: 2026-08-02).",
+          "summary": "Providers and deployers of other AI systems and models, and deployers of high-risk systems, may exceptionally process special categories of personal data where strictly necessary to detect and correct biases likely to harm health, safety or fundamental rights or cause prohibited discrimination, under all para. 1 conditions. Creates no duty. Applies from 2026-07-27 (Recital 9: 2026-08-02).",
           "effective_date": "2026-07-27",
           "last_amended_date": "2026-07-27",
-          "amended_by": "Regulation (EU) 2026/1744, which inserted Article 4a"
+          "amended_by": "Regulation (EU) 2026/1744, Art. 1(6), which inserted Article 4a"
         },
         {
           "anchor_id": "art-10-2-f-g",
@@ -553,7 +559,7 @@
         {
           "anchor_id": "art-50-2",
           "ref": "Art. 50(2)",
-          "summary": "Providers of AI systems, including general-purpose AI systems, that generate synthetic audio, image, video or text must mark the outputs in a machine-readable format so that they are detectable as artificially generated or manipulated. Systems placed on the market before 2 August 2026 must comply by 2 December 2026 (Art. 111(4)).",
+          "summary": "Providers of AI systems, including GPAI systems, generating synthetic audio, image, video or text must mark outputs in a machine-readable format detectable as artificially generated or manipulated, except for assistive standard-editing functions that do not substantially alter input data or semantics, or authorised criminal-offence uses. Pre-2026-08-02 systems comply by 2026-12-02 (Art. 111(4)).",
           "effective_date": "2026-08-02"
         },
         {
@@ -567,6 +573,28 @@
           "ref": "Art. 50(4)",
           "summary": "Deployers must disclose that deep-fake image, audio or video content, and text published to inform the public on matters of public interest, was artificially generated or manipulated, with exceptions for law enforcement, evidently artistic or similar works, and text under human editorial responsibility.",
           "effective_date": "2026-08-02"
+        },
+        {
+          "anchor_id": "art-50-5",
+          "ref": "Art. 50(5)",
+          "summary": "Information required under Art. 50(1)-(4) must be provided to natural persons in a clear and distinguishable manner at the latest at the time of first interaction or exposure, and must conform to applicable accessibility requirements.",
+          "effective_date": "2026-08-02"
+        },
+        {
+          "anchor_id": "art-99-4",
+          "ref": "Art. 99(4), (6) and (6a)",
+          "summary": "Non-compliance with operator obligations including Arts. 16, 22-26 and Art. 50 transparency duties carries fines up to EUR 15,000,000 or 3% of total worldwide annual turnover for the preceding financial year, whichever is higher; for SMEs (including start-ups) and SMCs, whichever is lower.",
+          "effective_date": "2025-08-02",
+          "last_amended_date": "2026-07-27",
+          "amended_by": "Regulation (EU) 2026/1744, inserting Art. 99(4)(da) and Art. 99(6a)"
+        },
+        {
+          "anchor_id": "art-111-4",
+          "ref": "Art. 111(4)",
+          "summary": "Providers of AI systems, including GPAI systems, generating synthetic audio, image, video or text placed on the market before 2 August 2026 must take the necessary steps to comply with Art. 50(2) by 2 December 2026.",
+          "effective_date": "2026-07-27",
+          "last_amended_date": "2026-07-27",
+          "amended_by": "Regulation (EU) 2026/1744, Art. 1(39)(b)"
         }
       ],
       "status": "amended",
@@ -579,7 +607,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-18",
+        "verified_at": "2026-12-20",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -622,7 +650,7 @@
         },
         {
           "date": "2026-12-16",
-          "milestone": "Omnibus IV regulation of this date (procedure 2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1) and 42(1) once in force, 20 days after OJ publication, still unconfirmed on 2026-12-18"
+          "milestone": "Omnibus IV (2025/0130(COD)) replaces Art. 30(5) and amends Arts 4, 40(1), 42(1) 20 days after OJ publication; still unpublished in CELLAR/OJ on 2026-12-20"
         }
       ],
       "anchors": [
@@ -667,7 +695,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-18",
+        "verified_at": "2026-12-20",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -996,7 +1024,7 @@
         },
         {
           "date": "2026-02-05",
-          "milestone": "Most Part 5 provisions of the Data (Use and Access) Act 2025 in force, including s.71 (purpose limitation) and s.80 (automated decision-making) (SI 2026/82, reg. 2)"
+          "milestone": "DUAA 2025 Part 5 in force (SI 2026/82, reg. 2): s.70 & Sch. 4 (Annex 1), s.71 & Sch. 5 (Art. 5(1)(b), 5(3), 8A, Annex 2), s.80 (ADM), s.87 (Art. 5(1)(e))"
         },
         {
           "date": "2026-06-19",
@@ -1025,6 +1053,38 @@
           "effective_date": "2020-12-31",
           "last_amended_date": "2026-02-05",
           "amended_by": "Data (Use and Access) Act 2025, s.87(1)(a)"
+        },
+        {
+          "anchor_id": "art-5-3",
+          "ref": "UK GDPR Art. 5(3)",
+          "summary": "For the avoidance of doubt, processing is not lawful by virtue only of being processing in a manner that is compatible with the purposes for which the personal data was collected.",
+          "effective_date": "2026-02-05",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.71(3) (SI 2026/82, reg. 2(d))"
+        },
+        {
+          "anchor_id": "art-8a",
+          "ref": "UK GDPR Art. 8A",
+          "summary": "Sets out how to determine whether processing for a new purpose is compatible with the original purpose under Art. 5(1)(b), lists processing treated as compatible (including consent, Art. 84B research/archiving, compliance verification, Annex 2 conditions and Art. 23(1)(c)-(j) enactments), and limits reuse where original collection relied on consent.",
+          "effective_date": "2026-02-05",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.71(5) (SI 2026/82, reg. 2(d); reg-making powers 19.6.2025 under s.142(2)(h))"
+        },
+        {
+          "anchor_id": "annex-1",
+          "ref": "UK GDPR Annex 1",
+          "summary": "Recognised legitimate interests for Art. 6(1)(ea), including requested disclosures for Art. 6(1)(e) public tasks, national security, public security, defence, emergencies, crime and safeguarding vulnerable individuals.",
+          "effective_date": "2026-02-05",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.70 & Sch. 4 (SI 2026/82, reg. 2(c), (z6))"
+        },
+        {
+          "anchor_id": "annex-2",
+          "ref": "UK GDPR Annex 2",
+          "summary": "Conditions in which processing for a new purpose is treated as compatible with the original purpose under Art. 8A(3)(d), including requested Art. 6(1)(e) disclosures, public-interest archiving disclosures, public security, emergencies, crime, safeguarding vulnerable individuals, taxation and legal obligations.",
+          "effective_date": "2026-02-05",
+          "last_amended_date": "2026-02-05",
+          "amended_by": "Data (Use and Access) Act 2025, s.71 & Sch. 5 (SI 2026/82, reg. 2(d), (z7))"
         }
       ],
       "status": "amended",
@@ -1037,7 +1097,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-18",
+        "verified_at": "2026-12-20",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -1118,7 +1178,7 @@
         },
         {
           "date": "2026-09-25",
-          "milestone": "Part 505 (Sanctions Penalties Regulations) takes effect; it now holds the IEEPA civil penalty provisions (Federal Register document 2026-19678)"
+          "milestone": "Part 505 (Sanctions Penalties Regulations) takes effect, consolidating IEEPA civil and criminal penalty provisions (91 FR 60821; FR doc. 2026-19678)"
         }
       ],
       "anchors": [
@@ -1139,8 +1199,8 @@
         },
         {
           "anchor_id": "sec-505-401",
-          "ref": "31 CFR 505.401(a)(2)",
-          "summary": "Civil penalty for a violation of the International Emergency Economic Powers Act (IEEPA): up to the greater of $377,700 or twice the amount of the transaction, per violation.",
+          "ref": "31 CFR 505.401(a)(2)-(3)",
+          "summary": "IEEPA penalties: civil penalty up to the greater of $377,700 or twice the transaction value per violation (subject to inflation adjustment under para. (b)(1)); willful criminal violation up to $1,000,000 and/or 20 years' imprisonment.",
           "effective_date": "2026-09-25"
         }
       ],
@@ -1154,7 +1214,7 @@
       },
       "verification": {
         "verified_by": "@royazr",
-        "verified_at": "2026-12-18",
+        "verified_at": "2026-12-20",
         "method": "ai_assisted_draft"
       },
       "_compiled": {
@@ -1564,7 +1624,7 @@
             "sec-505-401"
           ],
           "relation": "mandates",
-          "ref": "31 CFR 505.401(a)(2)"
+          "ref": "31 CFR 505.401(a)(2)-(3)"
         },
         {
           "source_id": "us.ofac-50pct.2014",
@@ -1643,7 +1703,7 @@
         ],
         "next_review_due": "2027-12-18"
       },
-      "uuid": "32281377-bb3c-5dc7-a680-c5da65f69974",
+      "uuid": "f79b3e78-6b81-5857-8f12-804f2d296375",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,
@@ -2397,7 +2457,7 @@
             "recitals-art-4a"
           ],
           "relation": "interprets",
-          "ref": "Recitals on Article 4a"
+          "ref": "Recital (9)"
         }
       ],
       "tension": "GDPR Art. 5(1)(c) limits personal data to what is necessary, and Art. 9(1) prohibits processing special categories unless an Art. 9(2) exception applies. EU AI Act Art. 4a lets AI providers and deployers process special categories where strictly necessary to detect and correct bias, under conditions (a) to (f).",
@@ -2578,7 +2638,7 @@
         ],
         "next_review_due": "2027-03-18"
       },
-      "uuid": "a034ff0b-92f0-5483-9f60-582944143df3",
+      "uuid": "bd7a310c-d349-56d5-b960-62b2d8f2424b",
       "_compiled": {
         "ttl_status": "fresh"
       }

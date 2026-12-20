@@ -22,8 +22,12 @@ phased_dates:
     milestone: "Enters into force. It amends the AI Act: it inserts Art. 4a, deletes Art. 10(5) and sets new application dates in Arts 111 and 113"
 anchors:
   - anchor_id: "recitals-art-4a"
-    ref: "Recitals on Article 4a"
-    summary: "The recitals present Article 4a of the AI Act as the Union-law basis relevant to GDPR Art. 9(2)(g) (substantial public interest) for processing special categories of personal data to detect and correct bias, and point to 2026-08-02 as the date from which it applies."
+    ref: "Recital (9)"
+    summary: "Recital (9) presents Article 4a as extending the substantial-public-interest legal basis under GDPR Art. 9(2)(g) to deployers of high-risk systems and providers/deployers of other systems and models, and states that Article 4a should apply from the date of entry into application of Regulation (EU) 2024/1689 (2026-08-02)."
+  - anchor_id: "art-4"
+    ref: "Article 4"
+    summary: "Regulation (EU) 2026/1744 enters into force on the third day following its publication in the Official Journal of the European Union (published 24 July 2026; in force 27 July 2026)."
+    effective_date: "2026-07-27"
 status: "in_force"
 watch_feed:
   feed_type: "manual"
@@ -33,5 +37,5 @@ watch_feed:
   watch_status: "ok"
 verification:
   verified_by: "@royazr"
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-20"
   method: "ai_assisted_draft"

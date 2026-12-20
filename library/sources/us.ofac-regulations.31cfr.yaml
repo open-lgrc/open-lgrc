@@ -17,7 +17,7 @@ phased_dates:
   - date: "2014-08-13"
     milestone: "Start date used by Open LGRC for this card: OFAC's revised 50 percent guidance; each program part has its own history"
   - date: "2026-09-25"
-    milestone: "Part 505 (Sanctions Penalties Regulations) takes effect; it now holds the IEEPA civil penalty provisions (Federal Register document 2026-19678)"
+    milestone: "Part 505 (Sanctions Penalties Regulations) takes effect, consolidating IEEPA civil and criminal penalty provisions (91 FR 60821; FR doc. 2026-19678)"
 anchors:
   - anchor_id: "program-411"
     ref: "31 CFR Ch. V, program interpretive sections (e.g. 589.411, 590.411)"
@@ -29,8 +29,8 @@ anchors:
     ref: "31 CFR 501.604"
     summary: "Reports of rejected transactions: a U.S. person that rejects a transaction because processing it would violate OFAC regulations must report it to OFAC within 10 business days."
   - anchor_id: "sec-505-401"
-    ref: "31 CFR 505.401(a)(2)"
-    summary: "Civil penalty for a violation of the International Emergency Economic Powers Act (IEEPA): up to the greater of $377,700 or twice the amount of the transaction, per violation."
+    ref: "31 CFR 505.401(a)(2)-(3)"
+    summary: "IEEPA penalties: civil penalty up to the greater of $377,700 or twice the transaction value per violation (subject to inflation adjustment under para. (b)(1)); willful criminal violation up to $1,000,000 and/or 20 years' imprisonment."
     effective_date: "2026-09-25"
 status: "in_force"
 watch_feed:
@@ -41,5 +41,5 @@ watch_feed:
   watch_status: "ok"
 verification:
   verified_by: "@royazr"
-  verified_at: "2026-12-18"
+  verified_at: "2026-12-20"
   method: "ai_assisted_draft"
