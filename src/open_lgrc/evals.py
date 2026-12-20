@@ -19,7 +19,7 @@ from .constants import SCHEMA_VERSION, Layout
 from .engine import ContextError, Graph, evaluate
 from .io import list_content_files, safe_load_document
 from .placeholders import reject_placeholders
-from .security import scan_content_safety
+from .security import scan_content_safety, scan_raw_file_controls
 
 
 def _validate(validator: Draft202012Validator, doc: Any, label: str, errors: list[str]) -> bool:
@@ -117,6 +117,7 @@ def run_evals(
     results: list[dict[str, Any]] = []
     for path in list_content_files(root / Layout.EVALS, errors, Layout.EVALS):
         label = f"evals/{path.name}"
+        scan_raw_file_controls(path, label, errors)
         doc = safe_load_document(path, label, errors)
         if not _validate(validator, doc, label, errors):
             continue

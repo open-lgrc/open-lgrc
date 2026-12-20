@@ -55,11 +55,13 @@ anchors:
     effective_date: "2025-01-01"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
+  feed_type: "html_hash"
   url: "https://www.gov.cn/zhengce/content/202409/content_6977766.htm"
+  selector: "#UCAP-CONTENT"
   check_cadence_days: 90
   last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:f4af5cac8e813c2276081c323e00d8c8e5ac20863614cd66d6cb377ceaf5ac0e"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

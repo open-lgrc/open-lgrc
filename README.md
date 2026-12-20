@@ -1,5 +1,7 @@
 # Open LGRC
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/open-lgrc/open-lgrc/badge)](https://scorecard.dev/viewer/?uri=github.com/open-lgrc/open-lgrc)
+
 An open schema, a source-grounded library and a reference engine for legal, governance, risk and compliance (LGRC) obligations.
 
 > **Draft specification 0.1.** The seed library was drafted with AI assistance and has not yet had a qualified legal review. Open LGRC is not legal advice and is provided as is, without warranty; you use it at your own risk. Read the [disclaimer](DISCLAIMER.md).
@@ -88,7 +90,7 @@ pip install -e ".[mcp]"
 lgrc mcp --graph dist/lgrc-graph.json
 ```
 
-See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client, and [skills/open-lgrc/SKILL.md](skills/open-lgrc/SKILL.md) for an agent workflow skill. Drop-in pull-request and Jira intake templates live in [`examples/templates/`](examples/templates/).
+See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client, and [skills/open-lgrc/SKILL.md](skills/open-lgrc/SKILL.md) for an agent workflow skill. Drop-in PR, Jira intake, CI gate, and vendor flow-down templates live in [`examples/templates/`](examples/templates/).
 
 ## Security and governance
 

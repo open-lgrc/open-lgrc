@@ -55,11 +55,12 @@ anchors:
     effective_date: "2026-01-22"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
+  feed_type: "html_hash"
   url: "https://www.law.go.kr/LSW/eng/engLsInfoR.do?lsiSeq=268543"
   check_cadence_days: 60
   last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:5f4ca4fe554e39710a341bb975121b1adfb6219ee8f0f3a9a552e58f6996afc7"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

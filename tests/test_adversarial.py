@@ -348,6 +348,12 @@ def test_hidden_bidi_override_in_opa_hook_is_rejected(workspace):
     assert_fails_with(workspace, "hidden bidirectional control U+202E")
 
 
+def test_hidden_bidi_override_in_yaml_comment_is_rejected(workspace):
+    path = workspace / "library/principles/priv.data-minimization.yaml"
+    path.write_text("# Trojan Source comment \u202e hidden\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
+    assert_fails_with(workspace, "hidden bidirectional control U+202E")
+
+
 def test_legitimate_multilingual_script_and_zwj_pass_content_lint(workspace):
     path = workspace / "library/sources/il.ppl.1981.yaml"
     doc = read_yaml(path)

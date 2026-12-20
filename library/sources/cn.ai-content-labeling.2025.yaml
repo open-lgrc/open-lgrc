@@ -45,11 +45,13 @@ anchors:
     effective_date: "2025-09-01"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
+  feed_type: "html_hash"
   url: "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm"
+  selector: "#BodyLabel"
   check_cadence_days: 90
   last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:e1ad37f5b994d8d281df1acb4fbc6c556ba929b51c30868e91cc7bc142c46973"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

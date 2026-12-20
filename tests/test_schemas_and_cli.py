@@ -281,3 +281,22 @@ def test_diff_reports_all_jurisdictions_against_an_empty_base(tmp_path):
     report, errors = impacted_between(repo, base, head, REF_DATE)
     assert not errors, errors
     assert set(report["impacted_jurisdictions"]) >= {"EEA", "GB", "IL", "US"}
+
+
+def test_jira_intake_template_context_snippet_uses_valid_canonical_vocabulary():
+    import yaml
+
+    from open_lgrc.engine import evaluate
+
+    text = (ROOT / "examples/templates/jira-grc-intake.md").read_text(encoding="utf-8")
+    match = re.search(r"```yaml\n(.*?)```", text, flags=re.S)
+    assert match, "expected a fenced YAML context block in jira-grc-intake.md"
+    snippet = match.group(1)
+    context = yaml.safe_load(snippet)
+    graph = cli.load_graph(ROOT / "dist/lgrc-graph.json")
+    result = evaluate(graph, context)
+    assert result["matched_principles"]
+    # Every commented optional trigger example in the template must also be a canonical trigger id.
+    commented_triggers = re.findall(r'#\s*-\s*"([a-z0-9_]+)"', snippet)
+    assert commented_triggers
+    assert set(commented_triggers) <= graph.triggers

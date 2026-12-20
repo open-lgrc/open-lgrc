@@ -31,11 +31,13 @@ anchors:
     effective_date: "2026-09-11"
 status: "current"
 watch_feed:
-  feed_type: "manual"
+  feed_type: "html_hash"
   url: "https://pipc.go.kr/eng/user/ltn/new/noticeDetail.do?bbsId=BBSMSTR_000000000001&nttId=3005"
+  selector: "td.contents"
   check_cadence_days: 60
   last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:1da3d533566a985a5ac41162d8bad0f1342ca6e6dc38b6207049a3ab979c0396"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

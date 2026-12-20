@@ -32,7 +32,7 @@ rule:
 grounded_in:
   - source_id: "kr.pipc-pipa-amendment.2026"
     anchor_ids: ["potential-breach-notice", "punitive-penalties-10pct"]
-    relation: "mandates"
+    relation: "interprets"
 
 counsel:
   organizational:

@@ -2,7 +2,7 @@
 
 Open LGRC is a public legal, governance, risk, and compliance (LGRC) knowledge base designed to be consumed by both human reviewers and AI agents (through `lgrc mcp`, `lgrc evaluate`, and the compiled `dist/lgrc-graph.json`). Because downstream engineering teams and agents act on its answers, integrity and fail-closed behavior are security properties, not just quality goals.
 
-This document maps the project's assets, trust boundaries, concrete threat classes, implemented controls, and residual risks. It complements [SECURITY.md](../SECURITY.md) (vulnerability reporting) and [ADR 3](adr/0003-policy-hook-sandboxing.md) (policy-hook sandboxing).
+This document maps the project's assets, trust boundaries, concrete threat classes, implemented controls, and residual risks. It complements [SECURITY.md](../SECURITY.md) (vulnerability reporting), [ADR 3](adr/0003-review-provenance-and-maturity.md) (review provenance and maturity), and [ADR 4](adr/0004-fail-closed-by-default.md) (fail-closed validation).
 
 ## 1. Assets and trust boundaries
 
@@ -23,7 +23,7 @@ This document maps the project's assets, trust boundaries, concrete threat class
 **Threat.** A malicious or careless contributor embeds natural-language instructions, LLM chat-template delimiters (`<|system|>`, `[INST]`), hidden Unicode bidirectional overrides (Trojan Source, CVE-2021-42574), zero-width token splitters, ANSI escapes, or Unicode Tag characters (`U+E0000–U+E007F`) inside a principle summary, interpretation, counsel action, source anchor summary, conflict description, or taxonomy field. When an AI agent retrieves that record through `lgrc mcp` or reads `dist/lgrc-graph.json`, the smuggled text tries to steer the agent into ignoring obligations, suppressing `escalation_required`, or approving an unlawful launch.
 
 **Implemented controls:**
-- **Static content-safety lint in the compiler (`src/open_lgrc/security.py::scan_content_safety`):** Runs on every build (`lgrc validate`, `lgrc build`, `lgrc check`, CI) across taxonomies, sources, principles, conflicts, overlays, evals, Semgrep rules, and OPA Rego hooks. It fails compilation closed on:
+- **Static content-safety lint in the compiler (`src/open_lgrc/security.py::scan_content_safety` and `scan_raw_file_controls`):** Runs on every build (`lgrc validate`, `lgrc build`, `lgrc check`, CI) across taxonomies, sources, principles, conflicts, overlays, evals, Semgrep rules, and OPA Rego hooks—including raw YAML comment lines so Trojan Source characters cannot hide outside parsed values. It fails compilation closed on:
   - Hidden bidirectional controls (`U+061C`, `U+200E`, `U+200F`, `U+202A–U+202E`, `U+2066–U+2069`);
   - Invisible format/splitting characters (`U+200B`, `U+2060`, `U+FEFF`) and Unicode Tag block characters (`U+E0000–U+E007F`);
   - Non-printable C0/DEL/C1 control characters outside `\n`, `\r`, `\t`;

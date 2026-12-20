@@ -69,11 +69,13 @@ anchors:
     effective_date: "2026-03-01"
 status: "in_force"
 watch_feed:
-  feed_type: "manual"
+  feed_type: "html_hash"
   url: "https://en.baochinhphu.vn/viet-nams-law-on-artificial-intelligence-111260715113551787.htm"
+  selector: "div.detail-content"
   check_cadence_days: 60
   last_checked: "2026-12-20"
   watch_status: "ok"
+  content_hash: "sha256:f0b32ce603708037f183f0b5bdaa0b45f418c0bfab2649267c374374745dcc6d"
 verification:
   verified_by: "@royazr"
   verified_at: "2026-12-20"

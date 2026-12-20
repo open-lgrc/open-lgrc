@@ -595,11 +595,13 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://www.cac.gov.cn/2025-03/14/c_1743654684782215.htm",
+        "selector": "#BodyLabel",
         "check_cadence_days": 90,
         "last_checked": "2026-12-20",
-        "watch_status": "ok"
+        "watch_status": "ok",
+        "content_hash": "sha256:e1ad37f5b994d8d281df1acb4fbc6c556ba929b51c30868e91cc7bc142c46973"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -697,11 +699,13 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://www.gov.cn/zhengce/content/202409/content_6977766.htm",
+        "selector": "#UCAP-CONTENT",
         "check_cadence_days": 90,
         "last_checked": "2026-12-20",
-        "watch_status": "ok"
+        "watch_status": "ok",
+        "content_hash": "sha256:f4af5cac8e813c2276081c323e00d8c8e5ac20863614cd66d6cb377ceaf5ac0e"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1413,11 +1417,12 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://www.law.go.kr/LSW/eng/engLsInfoR.do?lsiSeq=268543",
         "check_cadence_days": 60,
         "last_checked": "2026-12-20",
-        "watch_status": "ok"
+        "watch_status": "ok",
+        "content_hash": "sha256:5f4ca4fe554e39710a341bb975121b1adfb6219ee8f0f3a9a552e58f6996afc7"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1479,11 +1484,13 @@
       ],
       "status": "current",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://pipc.go.kr/eng/user/ltn/new/noticeDetail.do?bbsId=BBSMSTR_000000000001&nttId=3005",
+        "selector": "td.contents",
         "check_cadence_days": 60,
         "last_checked": "2026-12-20",
-        "watch_status": "ok"
+        "watch_status": "ok",
+        "content_hash": "sha256:1da3d533566a985a5ac41162d8bad0f1342ca6e6dc38b6207049a3ab979c0396"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -1924,11 +1931,13 @@
       ],
       "status": "in_force",
       "watch_feed": {
-        "feed_type": "manual",
+        "feed_type": "html_hash",
         "url": "https://en.baochinhphu.vn/viet-nams-law-on-artificial-intelligence-111260715113551787.htm",
+        "selector": "div.detail-content",
         "check_cadence_days": 60,
         "last_checked": "2026-12-20",
-        "watch_status": "ok"
+        "watch_status": "ok",
+        "content_hash": "sha256:f0b32ce603708037f183f0b5bdaa0b45f418c0bfab2649267c374374745dcc6d"
       },
       "verification": {
         "verified_by": "@royazr",
@@ -4226,7 +4235,7 @@
             "potential-breach-notice",
             "punitive-penalties-10pct"
           ],
-          "relation": "mandates",
+          "relation": "interprets",
           "ref": "Section 2 (Notification system for potential data breaches and redress info), Section 1 (Punitive penalties and preventive-investment incentives)"
         }
       ],
@@ -4284,7 +4293,7 @@
         ],
         "next_review_due": "2027-03-20"
       },
-      "uuid": "dff0a420-8cf7-5c0a-a9fe-b8b3429a4d2f",
+      "uuid": "d2a7293b-0542-5f39-bf47-239b75028b23",
       "_compiled": {
         "pragmatic_capped_at_balanced": true,
         "settled_interpretations_hydrated": false,

@@ -76,6 +76,24 @@ def _scan_text_safety(text: str, label: str, location: str, errors: list[str]) -
             errors.append(f"[{label}] Content-safety violation at {location}: possible {reason} ({snippet!r})")
 
 
+def scan_raw_file_controls(path: Path, label: str, errors: list[str]) -> None:
+    """Scan raw file text (including comments) for forbidden Unicode bidi, tag, or control chars."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return
+    seen_codes: set[int] = set()
+    for lineno, line in enumerate(raw.splitlines(), start=1):
+        for char in line:
+            if _is_forbidden_control_char(char):
+                code = ord(char)
+                if code not in seen_codes:
+                    seen_codes.add(code)
+                    errors.append(
+                        f"[{label}] Content-safety violation at line {lineno}: {_describe_forbidden_char(char)} is forbidden in Open LGRC files"
+                    )
+
+
 def scan_content_safety(doc: Any, label: str, errors: list[str]) -> None:
     """Walk a parsed YAML/JSON document and reject hidden control chars or prompt-injection payloads."""
 
@@ -131,6 +149,7 @@ def load_opa_capabilities(cap_path: Path, errors: list[str]) -> set[str]:
 
 def scan_semgrep_rule(rule_path: Path, label: str, errors: list[str]) -> None:
     """Walk a Semgrep rule file and reject keys or regexes outside the allowlist."""
+    scan_raw_file_controls(rule_path, label, errors)
     errors_before = len(errors)
     doc = safe_load_document(rule_path, label, errors)
     if doc is None:

@@ -35,16 +35,17 @@ risk_appetite: "conservative" # conservative | balanced | pragmatic
 triggers:
   - "personal_data_collection"
   - "ai_direct_user_interaction"
-  - "ai_synthetic_content_generation"
+  - "synthetic_content_generation"
   # Add exact trigger IDs from `taxonomy/triggers.yaml` (or `lgrc_vocabulary`):
-  # - "ai_deepfake_or_public_interest_content"
-  # - "ai_high_impact_deployment"
-  # - "ai_third_party_model_rebranding"
-  # - "potential_personal_data_breach"
-  # - "large_scale_personal_data_processing"
+  # - "deepfake_or_public_interest_ai_content"
+  # - "high_risk_ai_deployment"
+  # - "ai_rebranded_third_party_model"
+  # - "third_party_ai_procurement"
+  # - "personal_data_breach_suspected"
+  # - "network_data_processing"
   # - "special_category_data"
   # - "bias_testing"
-  # - "sanctions_screening"
+  # - "counterparty_onboarding"
 metrics:
   # records_count: 10000000
   # authorized_users_count: 150

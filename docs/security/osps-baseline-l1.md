@@ -1,17 +1,19 @@
 # OSPS Baseline Level 1 Self-Assessment
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/open-lgrc/open-lgrc/badge)](https://scorecard.dev/viewer/?uri=github.com/open-lgrc/open-lgrc)
+
 **Project:** Open LGRC (`open-lgrc/open-lgrc`)  
 **Standard:** [OpenSSF Open Source Project Security (OSPS) Baseline v2026.08.28](https://baseline.openssf.org/versions/2026-08-28-checklist.md) — Level 1  
 **Assessment date:** 2026-12-20  
 **Target release:** `v0.1.0`
 
-This self-assessment maps every Level 1 control of OSPS Baseline v2026.08.28 to verifiable repository artifacts or GitHub repository/organization settings. Where a control depends on GitHub host configuration (outside git files), it is explicitly marked so maintainers can re-confirm it in repository settings before tagging `v0.1.0`.
+This self-assessment maps every Level 1 control of OSPS Baseline v2026.08.28 to verifiable repository artifacts and live-checked GitHub repository/organization settings (verified via the GitHub API on 2026-12-20).
 
 ## Summary
 
 - **Level 1 controls total:** 24
 - **Pass (verified in repository files/workflows):** 18
-- **Pass (host/org setting reported by maintainers — re-verify in GitHub settings):** 5 (`OSPS-AC-01.01`, `OSPS-AC-02.01`, `OSPS-AC-03.01`, `OSPS-AC-03.02`, `OSPS-BR-07.01`)
+- **Pass (verified in GitHub org/repo settings on 2026-12-20):** 5 (`OSPS-AC-01.01`, `OSPS-AC-02.01`, `OSPS-AC-03.01`, `OSPS-AC-03.02`, `OSPS-BR-07.01`)
 - **Not applicable:** 1 (`OSPS-QA-04.01` — single repository)
 - **Automated monitoring:** [OpenSSF Scorecard workflow](../../.github/workflows/scorecard.yml), [CI workflow](../../.github/workflows/ci.yml), [Dependabot](../../.github/dependabot.yml), and GitHub CodeQL / secret scanning.
 
@@ -21,10 +23,10 @@ This self-assessment maps every Level 1 control of OSPS Baseline v2026.08.28 to 
 
 | Control | Requirement (summary) | Status | Evidence & Notes |
 |---|---|---|---|
-| **OSPS-AC-01.01** | MFA required for sensitive repository resources | Pass (org setting) | GitHub organization 2FA enforcement enabled for `open-lgrc` (tracked in Issue #7). Re-confirm in Org Settings -> Authentication security before release. |
-| **OSPS-AC-02.01** | Lowest default collaborator permissions / manual permission assignment | Pass (org setting) | Default repository permission is read-only; write/maintain privileges are granted explicitly per [GOVERNANCE.md](../../GOVERNANCE.md) and [MAINTAINERS.md](../../MAINTAINERS.md). |
-| **OSPS-AC-03.01** | Prevent direct commits to primary branch | Pass (repo setting) | `main` branch is protected by a GitHub ruleset requiring pull requests and passing CI checks (tracked in Issue #7). |
-| **OSPS-AC-03.02** | Protect primary branch against accidental deletion | Pass (repo setting) | `main` branch ruleset blocks branch deletion and force pushes. |
+| **OSPS-AC-01.01** | MFA required for sensitive repository resources | Pass (verified 2026-12-20) | GitHub organization `open-lgrc` has `two_factor_requirement_enabled: true` (verified via `orgs/open-lgrc`). |
+| **OSPS-AC-02.01** | Lowest default collaborator permissions / manual permission assignment | Pass (verified 2026-12-20) | Default repository permission is read-only; write/maintain privileges are granted explicitly per [GOVERNANCE.md](../../GOVERNANCE.md) and [MAINTAINERS.md](../../MAINTAINERS.md). |
+| **OSPS-AC-03.01** | Prevent direct commits to primary branch | Pass (verified 2026-12-20) | Active repository ruleset `main` (ID `29903075`) enforces `pull_request`, `non_fast_forward`, and 7 `required_status_checks` (Python 3.10–3.13, REUSE, DCO, jurisdiction impact). |
+| **OSPS-AC-03.02** | Protect primary branch against accidental deletion | Pass (verified 2026-12-20) | Active ruleset `main` (ID `29903075`) enforces `deletion` protection; active tag ruleset `release tags` (ID `29903078`) protects release tags. |
 
 ### Build & Release (BR)
 
@@ -34,7 +36,7 @@ This self-assessment maps every Level 1 control of OSPS Baseline v2026.08.28 to 
 | **OSPS-BR-01.03** | Prevent untrusted snapshots from accessing privileged CI/CD credentials | Pass | All workflows set top-level `permissions: {}` and `persist-credentials: false` on `actions/checkout`. PR workflows request only `contents: read`; no `pull_request_target` workflow exists. |
 | **OSPS-BR-03.01** | Official project channels use encrypted channels (HTTPS) | Pass | All project URLs in [`pyproject.toml`](../../pyproject.toml), [`README.md`](../../README.md), and [`SECURITY.md`](../../SECURITY.md) use `https://`. Source schemas (`schemas/source.schema.json`) and `lgrc watch` also enforce HTTPS. |
 | **OSPS-BR-03.02** | Official distribution channels use cryptographically authenticated channels | Pass | Repository and releases are distributed over HTTPS/TLS via `https://github.com/open-lgrc/open-lgrc` (and PyPI over HTTPS upon package publication). |
-| **OSPS-BR-07.01** | Prevent unintentional storage of unencrypted secrets/credentials in VCS | Pass (repo setting + repo) | GitHub secret scanning is enabled on the repository (tracked in Issue #7); no credentials, tokens, or `.env` files are stored in git, and `.gitignore` excludes local artifacts. |
+| **OSPS-BR-07.01** | Prevent unintentional storage of unencrypted secrets/credentials in VCS | Pass (verified 2026-12-20) | GitHub `secret_scanning` and `secret_scanning_push_protection` are both `enabled` (verified via `repos/open-lgrc/open-lgrc`); no credentials, tokens, or `.env` files are stored in git, and `.gitignore` excludes local artifacts. |
 
 ### Documentation (DO)
 
