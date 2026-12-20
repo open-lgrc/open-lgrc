@@ -1346,7 +1346,13 @@ def test_protocol_level_failures_over_stdio_are_json_rpc_errors_and_numbers_are_
         assert answer_to(received, request_id)["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
     assert answer_to(received, 14)["error"] == {"code": -32601, "message": "Method not found", "data": "lgrc/evaluate"}
     assert answer_to(received, 11)["result"]["isError"] is False  # the lines that got no answer broke nothing
-    answered = sorted(str(message["id"]) for message in received if "method" not in message)
+    # mcp 2.3 drops requests whose id is neither string nor int (15.5) or whose integer exceeds Python's digit
+    # limit (16); mcp 2.4 answers them with JSON-RPC -32600 (Invalid request) or -32700 (Parse error) and id: null.
+    null_id_messages = [message for message in received if "method" not in message and message.get("id") is None]
+    assert len(null_id_messages) <= (2 if INT_DIGIT_LIMIT else 1)
+    for message in null_id_messages:
+        assert "result" not in message and message["error"]["code"] in {-32600, -32700}
+    answered = sorted(str(message["id"]) for message in received if "method" not in message and message.get("id") is not None)
     assert answered == sorted(["init", *map(str, literals), "9", "10", "11", "12", "13", "14"])
 
 
@@ -1386,7 +1392,9 @@ def test_a_request_that_repeats_a_key_is_refused_over_stdio_never_run(tmp_path):
         assert ENVELOPE <= set(payload) and payload["error"] == "repeated_key"
         return payload
 
-    assert answer_to(received, "early")["error"] == {"code": -32602, "message": "Invalid request parameters", "data": ""}
+    early_error = answer_to(received, "early")["error"]
+    assert early_error["code"] == -32602 and early_error["data"] == ""
+    assert early_error["message"] in {"Invalid request parameters", "Received request before initialization was complete"}
     assert "Refused request 'early': the JSON-RPC message repeats the key 'protocolVersion' in params; send each key once" in log
     payload = refusal_of(2)
     assert payload["tool"] == "lgrc_evaluate_context"
