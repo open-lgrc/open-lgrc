@@ -74,9 +74,93 @@ def test_cli_evaluate_accepts_an_eval_file(capsys):
         ]
     )
     assert code == 0
-    result = json.loads(capsys.readouterr().out)
+    raw = capsys.readouterr().out
+    result = json.loads(raw)
     assert result["graph_digest"].startswith("sha256:")
     assert result["escalation_required"] is True
+
+    # Explicit --format json must match the default output byte-for-byte.
+    code_json = cli.main(
+        [
+            "evaluate",
+            "--graph",
+            str(ROOT / "dist/lgrc-graph.json"),
+            "--context",
+            str(ROOT / "evals/eval.saas-llm-eu-il.yaml"),
+            "--overlay",
+            str(ROOT / "examples/overlays/org-overlay.example.yaml"),
+            "--system-id",
+            "hr-screening-ai",
+            "--format",
+            "json",
+        ]
+    )
+    assert code_json == 0
+    assert capsys.readouterr().out == raw
+
+
+def test_cli_evaluate_markdown_renders_matched_upcoming_conflicts_and_disclaimer(capsys):
+    code = cli.main(
+        [
+            "evaluate",
+            "--graph",
+            str(ROOT / "dist/lgrc-graph.json"),
+            "--context",
+            str(ROOT / "evals/eval.saas-llm-eu-il.yaml"),
+            "--overlay",
+            str(ROOT / "examples/overlays/org-overlay.example.yaml"),
+            "--system-id",
+            "hr-screening-ai",
+            "--format",
+            "markdown",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "# Open LGRC Evaluation Summary" in out
+    assert "**Escalation required:** `yes`" in out
+    assert "`priv.data-minimization`" in out
+    assert "`ai.high-risk-bias-examination`" in out
+    assert "`2027-12-02`" in out
+    assert "`conflict.priv-vs-ai-bias`" in out
+    assert "`priv.min.retention-ttl`" in out
+    assert "`None`" not in out
+    assert "Informational only, not legal advice." in out
+
+
+def test_cli_evaluate_markdown_renders_undetermined_metrics_and_nexus(capsys):
+    code = cli.main(
+        [
+            "evaluate",
+            "--graph",
+            str(ROOT / "dist/lgrc-graph.json"),
+            "--context",
+            str(ROOT / "evals/eval.unknown-threshold-and-sanctions.yaml"),
+            "--format",
+            "markdown",
+        ]
+    )
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "## Undetermined Principles (More Information Needed)" in out
+    assert "`priv.il-high-security-level`" in out
+    assert "`authorized_users_count`" in out
+
+    code_nexus = cli.main(
+        [
+            "evaluate",
+            "--graph",
+            str(ROOT / "dist/lgrc-graph.json"),
+            "--context",
+            str(ROOT / "evals/eval.missing-nexus-is-undetermined.yaml"),
+            "--format",
+            "markdown",
+        ]
+    )
+    assert code_nexus == 0
+    out_nexus = capsys.readouterr().out
+    assert "missing nexus" in out_nexus
+    assert "`corporate_establishment`" in out_nexus
 
 
 def test_cli_evaluate_reports_bad_context(tmp_path, capsys):

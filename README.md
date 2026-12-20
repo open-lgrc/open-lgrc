@@ -35,6 +35,7 @@ Evaluate a scenario. An HR-tech SaaS company established in Israel, with custome
 ```bash
 lgrc evaluate --context evals/eval.saas-llm-eu-il.yaml \
   --overlay examples/overlays/org-overlay.example.yaml --system-id hr-screening-ai
+# Pass --format markdown for a PR or Jira-ready compliance brief.
 ```
 
 An excerpt of the result:
@@ -87,7 +88,13 @@ pip install -e ".[mcp]"
 lgrc mcp --graph dist/lgrc-graph.json
 ```
 
-See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client.
+See [docs/mcp.md](docs/mcp.md) for the tools and for registering the server with an MCP client, and [skills/open-lgrc/SKILL.md](skills/open-lgrc/SKILL.md) for an agent workflow skill. Drop-in pull-request and Jira intake templates live in [`examples/templates/`](examples/templates/).
+
+## Security and governance
+
+- [Threat model](docs/threat-model.md) — prompt-injection defenses, citation verification, watcher SSRF limits, and hook sandboxing.
+- [OSPS Baseline Level 1 self-assessment](docs/security/osps-baseline-l1.md) — security posture mapped to OpenSSF OSPS Baseline v2026.08.28.
+- [Draft RFCs](docs/rfc/) — upcoming specification proposals open for public comment per [GOVERNANCE.md](GOVERNANCE.md).
 
 ## Contributing
 
